@@ -1,0 +1,137 @@
+<?php
+
+use App\Http\Controllers\ActivityController;
+use App\Http\Controllers\Admin\AssessmentController as AdminAssessmentController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\EvaluationController as AdminEvaluationController;
+use App\Http\Controllers\Admin\LessonController as AdminLessonController;
+use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
+use App\Http\Controllers\Admin\TermController as AdminTermController;
+use App\Http\Controllers\Admin\TopicController as AdminTopicController;
+use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\AuthenticatedSessionController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EvaluationController;
+use App\Http\Controllers\NewPasswordController;
+use App\Http\Controllers\PasswordResetLinkController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProgressController;
+use App\Http\Controllers\RegisteredUserController;
+use App\Http\Controllers\ResultController;
+use App\Http\Controllers\TermController;
+use App\Http\Controllers\TopicController;
+use App\Http\Controllers\WelcomeController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| Public
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/', [WelcomeController::class, 'show'])->name('welcome');
+Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
+    ->middleware('auth')
+    ->name('logout');
+
+/*
+|--------------------------------------------------------------------------
+| Guest
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
+    Route::post('/login', [AuthenticatedSessionController::class, 'store'])
+        ->middleware('throttle:6,1,auth.login')
+        ->name('login.store');
+
+    Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
+    Route::post('/register', [RegisteredUserController::class, 'store'])
+        ->middleware('throttle:5,1,auth.register')
+        ->name('register.store');
+
+    Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])
+        ->middleware('throttle:5,1,auth.forgot')
+        ->name('password.email');
+
+    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])
+        ->middleware('throttle:5,1,auth.reset')
+        ->name('password.update');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Student
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware('auth')->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'show'])->name('dashboard');
+
+    Route::get('/learn', [TermController::class, 'index'])->name('terms.index');
+    Route::get('/learn/{term:slug}', [TopicController::class, 'index'])->name('topics.index');
+    Route::get('/learn/{term:slug}/{topic:slug}', [TopicController::class, 'show'])->name('topics.show');
+    Route::post('/learn/{term:slug}/{topic:slug}/start', [TopicController::class, 'start'])->name('topics.start');
+    Route::post('/learn/{term:slug}/{topic:slug}/lesson-viewed', [TopicController::class, 'lessonViewed'])
+        ->name('topics.lesson-viewed');
+
+    Route::get('/learn/{term:slug}/{topic:slug}/evaluation', [EvaluationController::class, 'show'])
+        ->name('evaluations.show');
+    Route::post('/learn/{term:slug}/{topic:slug}/evaluation', [EvaluationController::class, 'submit'])
+        ->middleware('throttle:30,1,eval.submit')
+        ->name('evaluations.submit');
+
+    Route::post('/learn/{term:slug}/{topic:slug}/activity', [ActivityController::class, 'submit'])
+        ->middleware('throttle:60,1,activity.submit')
+        ->name('activities.submit');
+
+    Route::get('/progress', [ProgressController::class, 'show'])->name('progress');
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile/username', [ProfileController::class, 'changeUsername'])->name('profile.username');
+    Route::patch('/profile/password', [ProfileController::class, 'changePassword'])->name('profile.password');
+
+    Route::get('/assessments/{assessment}', [AssessmentController::class, 'show'])->name('assessments.show');
+    Route::post('/assessments/{assessment}', [AssessmentController::class, 'submit'])
+        ->middleware('throttle:30,1,assessment.submit')
+        ->name('assessments.submit');
+
+    Route::get('/results/evaluations/{attempt}', [ResultController::class, 'evaluation'])->name('results.evaluation');
+    Route::get('/results/assessments/{attempt}', [ResultController::class, 'assessment'])->name('results.assessment');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Administration
+|--------------------------------------------------------------------------
+*/
+
+Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
+    Route::get('/', [AdminDashboardController::class, 'show'])->name('dashboard');
+
+    Route::get('/terms', [AdminTermController::class, 'index'])->name('terms.index');
+    Route::post('/terms', [AdminTermController::class, 'store'])->name('terms.store');
+    Route::put('/terms/{term}', [AdminTermController::class, 'update'])->name('terms.update');
+
+    Route::get('/topics', [AdminTopicController::class, 'index'])->name('topics.index');
+    Route::post('/topics', [AdminTopicController::class, 'store'])->name('topics.store');
+    Route::get('/topics/{topic}/edit', [AdminTopicController::class, 'edit'])->name('topics.edit');
+    Route::put('/topics/{topic}', [AdminTopicController::class, 'update'])->name('topics.update');
+    Route::patch('/topics/{topic}/status', [AdminTopicController::class, 'status'])->name('topics.status');
+    Route::put('/topics/{topic}/lesson', [AdminLessonController::class, 'update'])->name('topics.lesson');
+    Route::put('/topics/{topic}/evaluation', [AdminEvaluationController::class, 'update'])->name('topics.evaluation');
+    Route::post('/topics/{topic}/questions', [AdminQuestionController::class, 'store'])->name('topics.questions.store');
+    Route::put('/questions/{question}', [AdminQuestionController::class, 'update'])->name('questions.update');
+    Route::delete('/questions/{question}', [AdminQuestionController::class, 'destroy'])->name('questions.destroy');
+
+    Route::get('/assessments', [AdminAssessmentController::class, 'index'])->name('assessments.index');
+    Route::post('/terms/{term}/assessments', [AdminAssessmentController::class, 'store'])->name('assessments.store');
+    Route::put('/assessments/{assessment}', [AdminAssessmentController::class, 'update'])->name('assessments.update');
+
+    Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
+    Route::patch('/users/{userId}/role', [AdminUserController::class, 'updateRole'])->name('users.role');
+});

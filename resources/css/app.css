@@ -1,0 +1,80 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.tsx';
+
+@theme {
+    --font-sans: 'Fredoka', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --color-primary: #2fbf71;
+    --color-primary-dark: #146b45;
+    --color-primary-light: #ddf7e8;
+    --color-accent: #f4c542;
+    --color-canvas: #f6fbf8;
+    --color-ink: #1f2937;
+    --color-muted: #6b7280;
+    --color-line: #e5e7eb;
+
+    --shadow-soft: 0 10px 30px -12px rgb(20 107 69 / 0.18);
+    --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -16px rgb(16 24 40 / 0.18);
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        @apply bg-canvas text-ink antialiased;
+        /* Tighter, cohesive tracking — Fredoka reads premium when letters sit close. */
+        letter-spacing: -0.011em;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        letter-spacing: -0.022em;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-primary-dark;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
+}
+
+@utility grid-paper {
+    background-color: var(--color-canvas);
+    background-image:
+        linear-gradient(to right, rgb(20 107 69 / 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(20 107 69 / 0.05) 1px, transparent 1px);
+    background-size: 32px 32px;
+}
+
+@utility page-enter {
+    animation: page-enter 0.35s ease-out;
+}
+
+@keyframes page-enter {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

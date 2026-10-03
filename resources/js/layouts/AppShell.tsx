@@ -1,0 +1,224 @@
+import { Link, usePage } from '@inertiajs/react';
+import type { IconProps } from '@phosphor-icons/react';
+import { SignOut } from '@phosphor-icons/react';
+import type { ComponentType, ReactNode } from 'react';
+import Avatar from '@/components/ui/Avatar';
+import Flash from '@/components/ui/Flash';
+import { cn } from '@/lib/utils';
+import type { SharedProps } from '@/types';
+import { Logo } from './GuestLayout';
+
+export interface NavItem {
+    href: string;
+    label: string;
+    icon: ComponentType<IconProps>;
+    exact?: boolean;
+}
+
+function isActive(pathname: string, item: NavItem): boolean {
+    if (item.exact) return pathname === item.href;
+
+    return pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
+
+function navLinkClass(active: boolean): string {
+    return cn(
+        'flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition',
+        active ? 'bg-primary-light text-primary-dark' : 'text-muted hover:bg-canvas hover:text-ink',
+    );
+}
+
+/**
+ * E-learning shell: fixed sidebar on desktop, top bar plus bottom/tab
+ * navigation on mobile. Shared by the student and administration layouts
+ * so every role gets the same navigation model.
+ */
+export default function AppShell({
+    nav,
+    badge,
+    footerExtra,
+    children,
+}: {
+    nav: NavItem[];
+    badge?: string;
+    footerExtra?: ReactNode;
+    children: ReactNode;
+}) {
+    const page = usePage<SharedProps>();
+    const user = page.props.auth.user;
+    const url = page.url;
+
+    // Few items fit a bottom bar; many items become scrollable tabs.
+    const useBottomBar = nav.length <= 5;
+
+    return (
+        <div className="min-h-screen bg-canvas lg:pl-64">
+            {/* Desktop sidebar */}
+            <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-line bg-white lg:flex">
+                <div className="flex items-center gap-2 px-5 py-6">
+                    <Logo />
+                    {badge && (
+                        <span className="ml-auto rounded-full bg-accent/25 px-2.5 py-1 text-[10px] font-bold text-[#8a6d00]">
+                            {badge}
+                        </span>
+                    )}
+                </div>
+
+                <nav aria-label="Primary" className="flex-1 space-y-1 overflow-y-auto px-3">
+                    {nav.map((item) => {
+                        const active = isActive(url, item);
+                        const Icon = item.icon;
+
+                        return (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                aria-current={active ? 'page' : undefined}
+                                className={navLinkClass(active)}
+                            >
+                                <Icon aria-hidden="true" size={22} weight={active ? 'fill' : 'bold'} />
+                                {item.label}
+                            </Link>
+                        );
+                    })}
+                </nav>
+
+                <div className="space-y-3 border-t border-line p-3">
+                    {footerExtra}
+                    <div className="flex items-center gap-3 rounded-2xl bg-canvas p-3">
+                        <Link
+                            href="/profile"
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                        >
+                            <Avatar
+                                avatar={user?.avatar}
+                                name={user?.display_name || user?.username}
+                                size="md"
+                            />
+                            <span className="min-w-0">
+                                <span className="block truncate text-sm font-bold text-ink">
+                                    {user?.display_name || user?.username}
+                                </span>
+                                <span className="block truncate text-xs text-muted">
+                                    @{user?.username}
+                                </span>
+                            </span>
+                        </Link>
+                        <Link
+                            href="/logout"
+                            method="post"
+                            as="button"
+                            aria-label="Sign out"
+                            title="Sign out"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-muted transition hover:border-primary hover:text-primary-dark"
+                        >
+                            <SignOut aria-hidden="true" size={18} />
+                        </Link>
+                    </div>
+                </div>
+            </aside>
+
+            {/* Mobile / tablet top bar */}
+            <header className="sticky top-0 z-30 border-b border-line/70 bg-white/90 backdrop-blur lg:hidden">
+                <div className="flex items-center justify-between px-4 py-3">
+                    <Logo />
+                    <div className="flex items-center gap-2">
+                        {badge && (
+                            <span className="rounded-full bg-accent/25 px-2.5 py-1 text-[10px] font-bold text-[#8a6d00]">
+                                {badge}
+                            </span>
+                        )}
+                        <Link href="/profile" aria-label="Profile settings">
+                            <Avatar
+                                avatar={user?.avatar}
+                                name={user?.display_name || user?.username}
+                                size="sm"
+                            />
+                        </Link>
+                    </div>
+                </div>
+
+                {/* Scrollable tab row for longer navs (e.g. administration) */}
+                {!useBottomBar && (
+                    <nav aria-label="Primary" className="overflow-x-auto border-t border-line/70">
+                        <ul className="flex gap-1 px-3 py-2">
+                            {nav.map((item) => {
+                                const active = isActive(url, item);
+                                const Icon = item.icon;
+
+                                return (
+                                    <li key={item.href}>
+                                        <Link
+                                            href={item.href}
+                                            aria-current={active ? 'page' : undefined}
+                                            className={cn(
+                                                'flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition',
+                                                active
+                                                    ? 'bg-primary-light text-primary-dark'
+                                                    : 'text-muted hover:bg-primary-light/60',
+                                            )}
+                                        >
+                                            <Icon
+                                                aria-hidden="true"
+                                                size={18}
+                                                weight={active ? 'fill' : 'bold'}
+                                            />
+                                            {item.label}
+                                        </Link>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </nav>
+                )}
+            </header>
+
+            <div
+                className={cn(
+                    'mx-auto w-full max-w-5xl px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pt-10',
+                    !useBottomBar && 'lg:max-w-6xl',
+                )}
+            >
+                <div className="mb-5">
+                    <Flash />
+                </div>
+                <main className="page-enter">{children}</main>
+            </div>
+
+            {/* Mobile bottom bar (short navs only) */}
+            {useBottomBar && (
+                <nav
+                    aria-label="Primary mobile"
+                    className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur lg:hidden"
+                >
+                    <ul className="mx-auto flex max-w-lg">
+                        {nav.map((item) => {
+                            const active = isActive(url, item);
+                            const Icon = item.icon;
+
+                            return (
+                                <li key={item.href} className="flex-1">
+                                    <Link
+                                        href={item.href}
+                                        aria-current={active ? 'page' : undefined}
+                                        className={cn(
+                                            'flex min-h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold',
+                                            active ? 'text-primary-dark' : 'text-muted',
+                                        )}
+                                    >
+                                        <Icon
+                                            aria-hidden="true"
+                                            size={22}
+                                            weight={active ? 'fill' : 'bold'}
+                                        />
+                                        {item.label}
+                                    </Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </nav>
+            )}
+        </div>
+    );
+}
