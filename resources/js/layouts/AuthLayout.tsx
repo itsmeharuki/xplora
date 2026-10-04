@@ -1,11 +1,13 @@
-import { Link } from '@inertiajs/react';
-import AccountNav from '@/components/AccountNav';
+import { usePage } from '@inertiajs/react';
+import PublicHeader from '@/components/PublicHeader';
+import SiteFooter from '@/components/SiteFooter';
 import Flash from '@/components/ui/Flash';
 import type { ReactNode } from 'react';
+import Logo from '@/components/Logo';
 
 /**
- * Simple, cardless authentication shell: homepage-style navbar, centered
- * form — clean and distraction-free.
+ * Cardless authentication shell: same header (centered nav) and footer
+ * as every other public page — logo left, form centered below.
  */
 export default function AuthLayout({
     title,
@@ -18,39 +20,26 @@ export default function AuthLayout({
     footer?: ReactNode;
     children: ReactNode;
 }) {
+    const url = usePage().url;
+
     return (
         <div className="grid-paper flex min-h-screen flex-col">
-            <header className="relative z-40 mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-                <Link href="/" aria-label="Xplora home">
-                    <img
-                        src="/mascot.jpg"
-                        alt=""
-                        aria-hidden="true"
-                        width={40}
-                        height={40}
-                        className="h-10 w-10 object-cover shadow-soft"
-                    />
-                </Link>
-                <AccountNav />
-            </header>
+            <PublicHeader />
 
-            <main className="flex flex-1 items-start justify-center px-5 pb-12 pt-[calc(1.5rem+3vh)] sm:px-8">
-                <div className="page-enter mx-auto w-full max-w-md">
+            {/* Full-viewport form section: header + form fill the first
+                screen exactly, so the footer starts below the fold.
+                Bottom padding is ~7vh larger than top, which nudges the
+                centered form up by ~3.5% of the viewport. */}
+            <main className="flex min-h-[calc(100dvh-4.5rem)] flex-1 items-center justify-center px-5 pt-10 pb-[calc(2.5rem+7vh)] sm:px-8">
+                {/* Keyed by URL so login ⇄ register navigation replays
+                    the enter transition instead of snapping in place. */}
+                <div key={url} className="page-enter mx-auto w-full max-w-md">
                     <div className="mb-6">
                         <Flash />
                     </div>
 
                     <div className="flex justify-center">
-                        <Link href="/" aria-label="Xplora home">
-                            <img
-                                src="/mascot.jpg"
-                                alt=""
-                                aria-hidden="true"
-                                width={64}
-                                height={64}
-                                className="h-16 w-16 object-cover shadow-soft"
-                            />
-                        </Link>
+                        <Logo />
                     </div>
 
                     <h1 className="mt-6 text-center text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">
@@ -64,7 +53,7 @@ export default function AuthLayout({
                 </div>
             </main>
 
-            {footer && <footer className="px-5 pb-8 text-center sm:px-8">{footer}</footer>}
+            {footer ?? <SiteFooter />}
         </div>
     );
 }

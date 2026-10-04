@@ -107,7 +107,7 @@ export default function Welcome({ stats }: { stats: { terms: number; topics: num
                             <div className="flex items-center justify-between gap-3">
                                 <span
                                     aria-hidden="true"
-                                    className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-base font-bold text-white"
+                                    className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-base font-bold text-white shadow-soft"
                                 >
                                     {index + 1}
                                 </span>
@@ -122,14 +122,19 @@ export default function Welcome({ stats }: { stats: { terms: number; topics: num
 
             {/* Features */}
             <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-                <h2 className="text-3xl font-bold text-ink sm:text-4xl">
+                <h2 className="text-center text-3xl font-bold text-ink sm:text-4xl">
                     Built for the way students actually study
                 </h2>
-                <div className="mt-10 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                     {features.map((feature) => (
-                        <div key={feature.title}>
-                            <feature.icon size={28} aria-hidden="true" className="text-primary" />
-                            <h3 className="mt-4 text-lg font-bold text-ink">{feature.title}</h3>
+                        <div
+                            key={feature.title}
+                            className="rounded-3xl border border-line bg-white p-6 shadow-card transition duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-soft lg:p-7"
+                        >
+                            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-light text-primary-dark shadow-soft">
+                                <feature.icon size={24} aria-hidden="true" weight="bold" />
+                            </span>
+                            <h3 className="mt-5 text-lg font-bold text-ink">{feature.title}</h3>
                             <p className="mt-2 text-[15px] leading-relaxed text-muted">
                                 {feature.body}
                             </p>

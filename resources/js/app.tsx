@@ -4,6 +4,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { IconContext } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
+import NavigationProgress from '@/components/NavigationProgress';
 
 const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx', {
     eager: true,
@@ -23,6 +24,8 @@ createInertiaApp({
         createRoot(el).render(
             <IconContext.Provider value={{ weight: 'bold' }}>
                 <App {...props} />
+                {/* Top progress bar during Inertia navigations */}
+                <NavigationProgress />
             </IconContext.Provider>,
         );
     },

@@ -21,6 +21,8 @@ use App\Http\Controllers\RegisteredUserController;
 use App\Http\Controllers\ResultController;
 use App\Http\Controllers\TermController;
 use App\Http\Controllers\TopicController;
+use App\Http\Controllers\AboutController;
+use App\Http\Controllers\ContactController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,7 +32,14 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-Route::get('/', [WelcomeController::class, 'show'])->name('welcome');
+Route::get('/', [WelcomeController::class, 'show'])
+    ->name('welcome')
+    ->middleware('guest:web');
+Route::get('/about', [AboutController::class, 'show'])->name('about');
+Route::get('/contact', [ContactController::class, 'show'])->name('contact');
+Route::post('/contact', [ContactController::class, 'store'])
+    ->middleware('throttle:5,1,contact.submit')
+    ->name('contact.store');
 Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');

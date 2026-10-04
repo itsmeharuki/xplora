@@ -182,7 +182,10 @@ export default function AppShell({
                 <div className="mb-5">
                     <Flash />
                 </div>
-                <main className="page-enter">{children}</main>
+                {/* Keyed by URL so every navigation replays the enter transition. */}
+                <main key={url} className="page-enter">
+                    {children}
+                </main>
             </div>
 
             {/* Mobile bottom bar (short navs only) */}

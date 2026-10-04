@@ -65,13 +65,15 @@
 }
 
 @utility page-enter {
-    animation: page-enter 0.35s ease-out;
+    /* Enter transition replayed on every Inertia navigation (the page
+       wrapper is keyed by URL, so it remounts and restarts this). */
+    animation: page-enter 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @keyframes page-enter {
     from {
         opacity: 0;
-        transform: translateY(6px);
+        transform: translateY(16px);
     }
     to {
         opacity: 1;

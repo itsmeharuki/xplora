@@ -1,44 +1,31 @@
-import { Link } from '@inertiajs/react';
-import AccountNav from '@/components/AccountNav';
+import { usePage } from '@inertiajs/react';
+import PublicHeader from '@/components/PublicHeader';
+import SiteFooter from '@/components/SiteFooter';
 import Flash from '@/components/ui/Flash';
 import type { ReactNode } from 'react';
 
-export function Logo({ className = '' }: { className?: string }) {
-    return (
-        <Link href="/" className={`flex items-center gap-2.5 font-semibold text-primary-dark ${className}`}>
-            <img
-                src="/mascot.jpg"
-                alt=""
-                aria-hidden="true"
-                width={40}
-                height={40}
-                className="h-10 w-10 object-cover shadow-soft"
-            />
-            <span className="text-lg tracking-tight">Xplora</span>
-        </Link>
-    );
-}
+// Re-exported for the authenticated shell (AppShell) and older imports.
+export { Logo } from '@/components/Logo';
 
 export default function GuestLayout({ children }: { children: ReactNode }) {
-    return (
-        <div className="grid-paper min-h-screen">
-            <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/90 backdrop-blur-md">
-                <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-                    <Logo />
-                    <AccountNav />
-                </div>
-            </header>
+    const url = usePage().url;
 
-            <main>
-                <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+    return (
+        <div className="grid-paper min-h-screen flex flex-col">
+            <PublicHeader />
+
+            <main className="flex-1">
+                <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
                     <Flash />
                 </div>
-                {children}
+                {/* Keyed by URL so every navigation remounts the page and
+                    replays the enter transition. */}
+                <div key={url} className="page-enter">
+                    {children}
+                </div>
             </main>
 
-            <footer className="mx-auto max-w-6xl px-4 py-10 text-center text-sm text-muted sm:px-6">
-                <p>Xplora — mathematics, made explorable.</p>
-            </footer>
+            <SiteFooter />
         </div>
     );
 }
