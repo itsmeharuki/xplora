@@ -76,7 +76,7 @@ class TopicController extends Controller
     {
         $this->authorize('manage-content');
 
-        $topic->load(['lesson.sections', 'lesson.videos', 'questions.choices', 'evaluations']);
+        $topic->load(['lesson.sections', 'lesson.videos', 'questions.choices', 'evaluations', 'activities']);
 
         $evaluation = $topic->evaluations()->firstOrCreate(
             ['title' => $topic->title.' evaluation'],
@@ -108,12 +108,29 @@ class TopicController extends Controller
                     'title' => $section->title,
                     'body' => $section->body,
                 ])->values(),
-                'video' => $topic->lesson->videos->first() ? [
-                    'title' => $topic->lesson->videos->first()->title,
-                    'url' => $topic->lesson->videos->first()->url,
-                    'duration_seconds' => $topic->lesson->videos->first()->duration_seconds,
-                    'status' => $topic->lesson->videos->first()->status->value,
+                'video' => ($video = $topic->lesson->videos->first()) ? [
+                    'title' => $video->title,
+                    'url' => $video->url,
+                    'duration_seconds' => $video->duration_seconds,
+                    'status' => $video->status->value,
+                    'source' => $video->source,
+                    'external_id' => $video->external_id,
+                    'thumbnail_url' => $video->thumbnail_url,
+                    'author' => $video->author,
                 ] : null,
+            ] : null,
+            'activity' => ($activity = $topic->activities->first()) ? [
+                'id' => $activity->id,
+                'title' => $activity->title,
+                'type' => $activity->type->value,
+                'generator' => $activity->configuration['generator'] ?? null,
+                'generated_at' => $activity->configuration['generated_at'] ?? null,
+                'rounds' => collect($activity->rounds())->map(fn ($round) => [
+                    'type' => $round['type'],
+                    'prompt' => $round['prompt'],
+                    'options' => $round['options'],
+                    'answer' => $round['answer'],
+                ])->values(),
             ] : null,
             'questions' => $topic->questions->map(fn ($question) => [
                 'id' => $question->id,
@@ -171,6 +188,9 @@ class TopicController extends Controller
 
         $topic->update(['status' => $validated['status']]);
         $topic->lesson?->update(['status' => $validated['status']]);
+        // The lesson's video is shown to students only when published, so it
+        // must follow the topic's status — otherwise publishing hides the clip.
+        $topic->lesson?->videos()->update(['status' => $validated['status']]);
 
         $audit->handle(
             $request->user(),

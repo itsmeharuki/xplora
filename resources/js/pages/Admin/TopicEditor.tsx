@@ -1,4 +1,4 @@
-import { CaretLeft, Check } from '@phosphor-icons/react';
+import { CaretLeft, Check, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
@@ -35,6 +35,7 @@ export default function TopicEditor({
     topic,
     terms,
     lesson,
+    activity,
     questions,
     evaluation,
 }: {
@@ -46,7 +47,24 @@ export default function TopicEditor({
         introduction: string | null;
         status: string;
         sections: { id: number; title: string | null; body: string }[];
-        video: { title: string; url: string; duration_seconds: number; status: string } | null;
+        video: {
+            title: string;
+            url: string;
+            duration_seconds: number;
+            status: string;
+            source: string;
+            external_id: string | null;
+            thumbnail_url: string | null;
+            author: string | null;
+        } | null;
+    } | null;
+    activity: {
+        id: number;
+        title: string;
+        type: string;
+        generator: string | null;
+        generated_at: string | null;
+        rounds: { type: string; prompt: string; options: (string | number)[]; answer: string | number }[];
     } | null;
     questions: QuestionProps[];
     evaluation: { id: number; title: string; passing_score: number; status: string };
@@ -72,6 +90,7 @@ export default function TopicEditor({
         video_title: lesson?.video?.title ?? '',
         video_url: lesson?.video?.url ?? '',
         video_duration_seconds: lesson?.video?.duration_seconds ?? 0,
+        auto_video: lesson?.video?.source !== 'manual',
     });
 
     const evaluationForm = useForm({
@@ -307,7 +326,32 @@ export default function TopicEditor({
                         </fieldset>
 
                         <fieldset className="rounded-2xl bg-canvas p-3">
-                            <legend className="px-1 text-sm font-semibold text-ink">Optional short video (max 2:59)</legend>
+                            <legend className="px-1 text-sm font-semibold text-ink">Lesson video (optional)</legend>
+
+                            {lesson?.video && (
+                                <div className="mb-3 flex items-center gap-3 rounded-2xl border border-line bg-white p-3">
+                                    {lesson.video.thumbnail_url ? (
+                                        <img
+                                            src={lesson.video.thumbnail_url}
+                                            alt=""
+                                            className="h-14 w-24 shrink-0 rounded-xl object-cover"
+                                        />
+                                    ) : (
+                                        <span className="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl bg-canvas text-muted">
+                                            <VideoCamera size={20} />
+                                        </span>
+                                    )}
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-semibold text-ink">{lesson.video.title}</p>
+                                        <p className="truncate text-xs text-muted">
+                                            {lesson.video.author ?? 'YouTube'}
+                                            {' · '}
+                                            {lesson.video.source === 'auto' ? 'auto-discovered' : 'manual'}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
                             <Input
                                 label="Video URL"
                                 placeholder="https://www.youtube.com/watch?v=..."
@@ -332,12 +376,79 @@ export default function TopicEditor({
                                     error={lessonForm.errors.video_duration_seconds}
                                 />
                             </div>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-3">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() =>
+                                        router.post(`/admin/topics/${topic.id}/video/discover`, {}, { preserveScroll: true })
+                                    }
+                                >
+                                    <VideoCamera size={16} weight="bold" /> Auto-find on YouTube
+                                </Button>
+                                <span className="text-xs text-muted">Searches YouTube on the server and embeds it in-app.</span>
+                            </div>
+
+                            <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-ink">
+                                <input
+                                    type="checkbox"
+                                    checked={lessonForm.data.auto_video}
+                                    onChange={(event) => lessonForm.setData('auto_video', event.target.checked)}
+                                />
+                                Auto-find a YouTube video when no URL is given
+                            </label>
                         </fieldset>
 
                         <Button type="submit" loading={lessonForm.processing}>
                             Save lesson
                         </Button>
                     </form>
+                </Card>
+
+                <Card>
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-[#8a6d00]">
+                                <Sparkle size={18} weight="bold" />
+                            </span>
+                            <div>
+                                <CardTitle>Practice game</CardTitle>
+                                <p className="mt-1 text-sm text-muted">
+                                    Generated from this topic's lesson and questions. Students play it inside the topic.
+                                </p>
+                            </div>
+                        </div>
+                        <Button
+                            variant="secondary"
+                            onClick={() =>
+                                router.post(`/admin/topics/${topic.id}/activity/generate`, {}, { preserveScroll: true })
+                            }
+                        >
+                            <MagicWand size={16} weight="bold" /> {activity ? 'Regenerate' : 'Generate'}
+                        </Button>
+                    </div>
+
+                    {activity ? (
+                        <>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                                <Badge tone="green">{activity.rounds.length} rounds</Badge>
+                                <Badge tone="gray">{activity.generator === 'ai' ? 'AI generated' : 'Auto generated'}</Badge>
+                            </div>
+                            <ol className="mt-4 space-y-2 border-t border-line pt-4">
+                                {activity.rounds.map((round, index) => (
+                                    <li key={index} className="flex items-start justify-between gap-3 text-sm">
+                                        <span className="text-ink">{round.prompt}</span>
+                                        <span className="shrink-0 font-bold text-primary-dark">{String(round.answer)}</span>
+                                    </li>
+                                ))}
+                            </ol>
+                        </>
+                    ) : (
+                        <p className="mt-4 rounded-2xl bg-canvas px-4 py-3 text-sm text-muted">
+                            No game yet. Generate one from the lesson content and question bank.
+                        </p>
+                    )}
                 </Card>
 
                 <Card>

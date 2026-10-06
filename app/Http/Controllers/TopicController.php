@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\RecordTopicProgress;
 use App\Models\Term;
 use App\Models\Topic;
+use App\Models\TopicNote;
 use App\Models\TopicProgress;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -93,6 +94,10 @@ class TopicController extends Controller
             ->where('topic_id', $topic->id)
             ->first();
 
+        $note = TopicNote::where('user_id', $user->id)
+            ->where('topic_id', $topic->id)
+            ->first();
+
         $siblings = $term->publishedTopics()->orderBy('order')->get();
         $position = $siblings->search(fn (Topic $item) => $item->id === $topic->id);
         $next = $siblings[$position + 1] ?? null;
@@ -123,6 +128,10 @@ class TopicController extends Controller
                     'id' => $video->id,
                     'title' => $video->title,
                     'embed_url' => $video->embedUrl(),
+                    'watch_url' => $video->watchUrl(),
+                    'thumbnail_url' => $video->thumbnail_url,
+                    'author' => $video->author,
+                    'source' => $video->source,
                     'duration_seconds' => $video->duration_seconds,
                 ])->values(),
             ] : null,
@@ -140,6 +149,7 @@ class TopicController extends Controller
                 'instructions' => $activity->instructions,
                 'rounds' => collect($activity->rounds())->map(fn ($round, $index) => [
                     'index' => $index,
+                    'type' => $round['type'] ?? 'arithmetic',
                     'prompt' => $round['prompt'] ?? '',
                     'options' => $round['options'] ?? [],
                 ])->values(),
@@ -163,6 +173,11 @@ class TopicController extends Controller
                 'best_score' => 0,
                 'activity_best_score' => 0,
                 'attempts_count' => 0,
+            ],
+            'note' => [
+                'drawing' => $note?->drawing,
+                'updated_at' => $note?->updated_at?->toISOString(),
+                'save_url' => route('topics.note', ['term' => $term->slug, 'topic' => $topic->slug]),
             ],
             'navigation' => [
                 'previous' => $previous ? ['title' => $previous->title, 'slug' => $previous->slug] : null,

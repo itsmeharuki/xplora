@@ -1,17 +1,54 @@
+import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
+
+type Tone = 'primary' | 'accent' | 'danger';
+
+const tones: Record<Tone, string> = {
+    primary: 'bg-primary',
+    accent: 'bg-accent',
+    danger: 'bg-red-500',
+};
 
 export default function ProgressBar({
     value,
     label,
     showValue = true,
+    animated = false,
+    tone = 'primary',
     className,
 }: {
     value: number;
     label?: string;
     showValue?: boolean;
+    /** Grow the bar from 0 on mount instead of starting at the final width. */
+    animated?: boolean;
+    tone?: Tone;
     className?: string;
 }) {
     const clamped = Math.max(0, Math.min(100, Math.round(value)));
+    const [width, setWidth] = useState(animated ? 0 : clamped);
+
+    useEffect(() => {
+        if (!animated) {
+            setWidth(clamped);
+
+            return undefined;
+        }
+
+        const reduceMotion =
+            typeof window !== 'undefined' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        if (reduceMotion) {
+            setWidth(clamped);
+
+            return undefined;
+        }
+
+        const frame = requestAnimationFrame(() => setWidth(clamped));
+
+        return () => cancelAnimationFrame(frame);
+    }, [animated, clamped]);
 
     return (
         <div className={cn('w-full', className)}>
@@ -30,8 +67,11 @@ export default function ProgressBar({
                 className="h-2.5 w-full overflow-hidden rounded-full bg-primary-light"
             >
                 <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-500"
-                    style={{ width: `${clamped}%` }}
+                    className={cn(
+                        'h-full rounded-full transition-[width] duration-700 ease-out',
+                        tones[tone],
+                    )}
+                    style={{ width: `${width}%` }}
                 />
             </div>
         </div>

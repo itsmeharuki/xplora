@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\DiscoverLessonVideo;
+use App\Actions\GenerateTopicActivity;
 use App\Actions\RecordAuditLog;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveLessonRequest;
 use App\Models\Topic;
+use App\Models\Video;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -14,19 +17,32 @@ class LessonController extends Controller
 {
     /**
      * Save the lesson body, sections and (optional) short video for a topic.
+     *
+     * When no video URL is given, Xplora searches YouTube on the server and
+     * attaches a suitable clip automatically. A practice game is also
+     * generated from the topic's content the first time.
      */
-    public function update(SaveLessonRequest $request, Topic $topic, RecordAuditLog $audit): RedirectResponse
-    {
+    public function update(
+        SaveLessonRequest $request,
+        Topic $topic,
+        RecordAuditLog $audit,
+        DiscoverLessonVideo $discover,
+        GenerateTopicActivity $generate,
+    ): RedirectResponse {
         $validated = $request->validated();
 
-        DB::transaction(function () use ($topic, $validated) {
-            $lesson = $topic->lesson()->firstOrCreate(
-                ['title' => $validated['title']],
-                [
-                    'status' => $validated['status'],
-                    'introduction' => $validated['introduction'] ?? null,
-                ],
-            );
+        // No manual URL, and auto-fetch not switched off → search YouTube later.
+        $autoVideo = empty($validated['video_url']) && $request->boolean('auto_video', true);
+
+        $lesson = DB::transaction(function () use ($topic, $validated, $autoVideo) {
+            // A topic owns exactly one lesson — never create a second row
+            // just because the teacher renamed it.
+            $lesson = $topic->lesson()->first() ?? $topic->lesson()->create([
+                'title' => $validated['title'],
+                'status' => $validated['status'],
+                'introduction' => $validated['introduction'] ?? null,
+                'order' => 0,
+            ]);
 
             $lesson->update([
                 'title' => $validated['title'],
@@ -56,23 +72,52 @@ class LessonController extends Controller
                     ]);
                 }
 
-                $video = $lesson->videos()->first();
-
-                $payload = [
-                    'title' => ($validated['video_title'] ?? null) ?: $lesson->title.' video',
-                    'url' => $validated['video_url'],
-                    'duration_seconds' => $duration,
-                    'status' => $validated['status'],
-                ];
-
-                $video ? $video->update($payload) : $lesson->videos()->create($payload);
-            } else {
+                $this->storeManualVideo($lesson, $validated, $duration);
+            } elseif (! $autoVideo) {
+                // Teacher cleared the video and opted out of auto-discovery.
                 $lesson->videos()->delete();
             }
+
+            return $lesson;
         });
+
+        // Outside the transaction: a failed or slow lookup must not undo the
+        // teacher's content, and the response still succeeds.
+        if ($autoVideo) {
+            $discover->handle($lesson);
+        }
+
+        $generate->handle($topic);
 
         $audit->handle($request->user(), 'lesson.updated', 'topic', $topic->id, ['title' => $topic->title]);
 
         return back()->with('success', 'Lesson saved.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function storeManualVideo($lesson, array $validated, int $duration): void
+    {
+        $url = (string) $validated['video_url'];
+        $externalId = Video::extractYoutubeId($url);
+        $isYoutube = $externalId !== null || str_contains($url, 'youtu');
+
+        $video = $lesson->videos()->first();
+
+        $payload = [
+            'title' => ($validated['video_title'] ?? null) ?: $lesson->title.' video',
+            'provider' => $isYoutube ? 'youtube' : 'external',
+            'url' => $url,
+            'duration_seconds' => $duration,
+            'external_id' => $externalId,
+            'thumbnail_url' => $externalId ? "https://i.ytimg.com/vi/{$externalId}/hqdefault.jpg" : null,
+            'author' => null,
+            'source' => 'manual',
+            'fetched_at' => now(),
+            'status' => $validated['status'],
+        ];
+
+        $video ? $video->update($payload) : $lesson->videos()->create($payload);
     }
 }

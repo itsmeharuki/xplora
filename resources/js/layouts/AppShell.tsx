@@ -48,8 +48,10 @@ export default function AppShell({
     const user = page.props.auth.user;
     const url = page.url;
 
-    // Few items fit a bottom bar; many items become scrollable tabs.
-    const useBottomBar = nav.length <= 5;
+    // A bottom bar stays comfortable up to six short items (the student nav
+    // has exactly six). Longer navigation — e.g. administration with Users
+    // and Settings — falls back to the scrollable tab row.
+    const useBottomBar = nav.length <= 6;
 
     return (
         <div className="min-h-screen bg-canvas lg:pl-64">
@@ -110,7 +112,7 @@ export default function AppShell({
                             as="button"
                             aria-label="Sign out"
                             title="Sign out"
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-muted transition hover:border-primary hover:text-primary-dark"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-white text-muted transition hover:border-primary hover:text-primary-dark"
                         >
                             <SignOut aria-hidden="true" size={18} />
                         </Link>
@@ -128,7 +130,11 @@ export default function AppShell({
                                 {badge}
                             </span>
                         )}
-                        <Link href="/profile" aria-label="Profile settings">
+                        <Link
+                            href="/profile"
+                            aria-label="Profile settings"
+                            className="flex h-11 w-11 items-center justify-center rounded-full"
+                        >
                             <Avatar
                                 avatar={user?.avatar}
                                 name={user?.display_name || user?.username}
@@ -152,7 +158,7 @@ export default function AppShell({
                                             href={item.href}
                                             aria-current={active ? 'page' : undefined}
                                             className={cn(
-                                                'flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition',
+                                                'flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition',
                                                 active
                                                     ? 'bg-primary-light text-primary-dark'
                                                     : 'text-muted hover:bg-primary-light/60',
@@ -205,7 +211,7 @@ export default function AppShell({
                                         href={item.href}
                                         aria-current={active ? 'page' : undefined}
                                         className={cn(
-                                            'flex min-h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold',
+                                            'flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] font-semibold transition',
                                             active ? 'text-primary-dark' : 'text-muted',
                                         )}
                                     >
@@ -213,8 +219,11 @@ export default function AppShell({
                                             aria-hidden="true"
                                             size={22}
                                             weight={active ? 'fill' : 'bold'}
+                                            className="shrink-0"
                                         />
-                                        {item.label}
+                                        <span className="w-full truncate text-center leading-tight">
+                                            {item.label}
+                                        </span>
                                     </Link>
                                 </li>
                             );

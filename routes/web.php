@@ -3,6 +3,7 @@
 use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\Admin\AssessmentController as AdminAssessmentController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\DiscoveryController as AdminDiscoveryController;
 use App\Http\Controllers\Admin\EvaluationController as AdminEvaluationController;
 use App\Http\Controllers\Admin\LessonController as AdminLessonController;
 use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\RegisteredUserController;
 use App\Http\Controllers\ResultController;
 use App\Http\Controllers\TermController;
 use App\Http\Controllers\TopicController;
+use App\Http\Controllers\TopicNoteController;
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\WelcomeController;
@@ -88,6 +90,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/learn/{term:slug}/{topic:slug}/lesson-viewed', [TopicController::class, 'lessonViewed'])
         ->name('topics.lesson-viewed');
 
+    Route::put('/learn/{term:slug}/{topic:slug}/note', [TopicNoteController::class, 'update'])
+        ->name('topics.note');
+
     Route::get('/learn/{term:slug}/{topic:slug}/evaluation', [EvaluationController::class, 'show'])
         ->name('evaluations.show');
     Route::post('/learn/{term:slug}/{topic:slug}/evaluation', [EvaluationController::class, 'submit'])
@@ -132,6 +137,8 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::put('/topics/{topic}', [AdminTopicController::class, 'update'])->name('topics.update');
     Route::patch('/topics/{topic}/status', [AdminTopicController::class, 'status'])->name('topics.status');
     Route::put('/topics/{topic}/lesson', [AdminLessonController::class, 'update'])->name('topics.lesson');
+    Route::post('/topics/{topic}/video/discover', [AdminDiscoveryController::class, 'video'])->name('topics.video');
+    Route::post('/topics/{topic}/activity/generate', [AdminDiscoveryController::class, 'activity'])->name('topics.activity');
     Route::put('/topics/{topic}/evaluation', [AdminEvaluationController::class, 'update'])->name('topics.evaluation');
     Route::post('/topics/{topic}/questions', [AdminQuestionController::class, 'store'])->name('topics.questions.store');
     Route::put('/questions/{question}', [AdminQuestionController::class, 'update'])->name('questions.update');

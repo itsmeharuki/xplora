@@ -1,16 +1,21 @@
+import { PencilSimple, X } from '@phosphor-icons/react';
 import { router } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
+import Card, { CardTitle } from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { cn } from '@/lib/utils';
 import type { Answers, QuestionPayload } from '@/types';
+import DrawingPad from './DrawingPad';
 import QuestionRenderer, { type AnswerValue } from './QuestionRenderer';
 
 /**
  * One-question-at-a-time runner shared by topic evaluations and term
  * assessments. Only answers leave the browser; the server grades them.
+ *
+ * A built-in scratchpad lets students work out answers with a pen without
+ * leaving the question — nothing is drawn on the submitted answer itself.
  */
 export default function QuestionRunner({
     questions,
@@ -35,6 +40,8 @@ export default function QuestionRunner({
     const [confirming, setConfirming] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [scratchOpen, setScratchOpen] = useState(false);
+    const [scratch, setScratch] = useState<Record<string, string>>({});
     // One token per page visit: a network retry replays the same attempt
     // instead of creating a duplicate result.
     const clientToken = useRef<string>(crypto.randomUUID());
@@ -47,6 +54,27 @@ export default function QuestionRunner({
     }).length;
     const allAnswered = answeredCount === questions.length;
     const progress = ((index + 1) / questions.length) * 100;
+
+    // Arrow keys move between questions when the student is not typing.
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            const target = event.target as HTMLElement | null;
+
+            if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+
+            if (event.key === 'ArrowRight') {
+                setIndex((value) => Math.min(questions.length - 1, value + 1));
+            }
+
+            if (event.key === 'ArrowLeft') {
+                setIndex((value) => Math.max(0, value - 1));
+            }
+        };
+
+        window.addEventListener('keydown', onKey);
+
+        return () => window.removeEventListener('keydown', onKey);
+    }, [questions.length]);
 
     const setAnswer = (questionId: number, value: AnswerValue) => {
         onChange({ ...answers, [String(questionId)]: value });
@@ -81,8 +109,8 @@ export default function QuestionRunner({
     }
 
     return (
-    <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-muted">
                     Question {index + 1} of {questions.length}
                 </p>
@@ -95,7 +123,10 @@ export default function QuestionRunner({
 
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Questions">
                 {questions.map((item, position) => {
-                    const answered = answers[String(item.id)] !== null && answers[String(item.id)] !== undefined && answers[String(item.id)] !== '';
+                    const answered =
+                        answers[String(item.id)] !== null &&
+                        answers[String(item.id)] !== undefined &&
+                        answers[String(item.id)] !== '';
 
                     return (
                         <button
@@ -121,12 +152,47 @@ export default function QuestionRunner({
             </div>
 
             <Card key={question.id} className="page-enter">
+                <div className="mb-3 flex items-center justify-end">
+                    <button
+                        type="button"
+                        onClick={() => setScratchOpen((value) => !value)}
+                        aria-pressed={scratchOpen}
+                        className={cn(
+                            'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition',
+                            scratchOpen
+                                ? 'border-primary bg-primary-light text-primary-dark'
+                                : 'border-line bg-white text-muted hover:border-primary/50',
+                        )}
+                    >
+                        {scratchOpen ? <X size={14} weight="bold" /> : <PencilSimple size={14} weight="bold" />}
+                        {scratchOpen ? 'Hide scratchpad' : 'Scratchpad'}
+                    </button>
+                </div>
+
                 <QuestionRenderer
                     question={question}
                     value={(answers[String(question.id)] as AnswerValue) ?? null}
                     onChange={(value) => setAnswer(question.id, value)}
                 />
             </Card>
+
+            {scratchOpen && (
+                <Card className="page-enter">
+                    <div className="mb-3">
+                        <CardTitle>Scratchpad</CardTitle>
+                        <p className="mt-0.5 text-sm text-muted">Draw your working out — only your answer is submitted.</p>
+                    </div>
+                    <DrawingPad
+                        key={question.id}
+                        value={scratch[String(question.id)] ?? null}
+                        onChange={(url) =>
+                            setScratch((current) => ({ ...current, [String(question.id)]: url }))
+                        }
+                        height={280}
+                        ariaLabel="Scratchpad drawing area"
+                    />
+                </Card>
+            )}
 
             {error && (
                 <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
@@ -136,7 +202,11 @@ export default function QuestionRunner({
 
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex gap-3">
-                    <Button variant="secondary" onClick={() => setIndex((value) => Math.max(0, value - 1))} disabled={index === 0}>
+                    <Button
+                        variant="secondary"
+                        onClick={() => setIndex((value) => Math.max(0, value - 1))}
+                        disabled={index === 0}
+                    >
                         Previous
                     </Button>
                     <Button

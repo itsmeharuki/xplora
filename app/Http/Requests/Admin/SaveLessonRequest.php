@@ -28,6 +28,7 @@ class SaveLessonRequest extends FormRequest
             'video_title' => ['nullable', 'string', 'max:120'],
             'video_url' => ['nullable', 'url', 'max:300'],
             'video_duration_seconds' => ['nullable', 'integer', 'min:0', 'max:3600'],
+            'auto_video' => ['sometimes', 'boolean'],
         ];
     }
 

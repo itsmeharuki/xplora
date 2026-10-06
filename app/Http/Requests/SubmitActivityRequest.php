@@ -23,7 +23,16 @@ class SubmitActivityRequest extends FormRequest
     {
         return [
             'answers' => ['required', 'array'],
-            'answers.*' => ['nullable', 'numeric'],
+            // Rounds can be arithmetic (number), true/false or multiple choice
+            // (text), so any scalar is accepted. Grading validates the value.
+            'answers.*' => [
+                'nullable',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! is_scalar($value)) {
+                        $fail('Each answer must be a number or some text.');
+                    }
+                },
+            ],
         ];
     }
 }

@@ -89,4 +89,62 @@ return [
         'sparkle', 'compass', 'leaf', 'sun',
         'moon', 'heart', 'sword', 'magic-wand',
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Lesson video discovery (YouTube)
+    |--------------------------------------------------------------------------
+    |
+    | When a teacher publishes a lesson, Xplora can search YouTube and attach
+    | a short, embeddable clip automatically. Everything is done server-side
+    | and cached, so the browser never loads YouTube's page chrome and the
+    | student never leaves the app.
+    |
+    */
+
+    'youtube' => [
+        'enabled' => (bool) env('XPLORA_YOUTUBE_ENABLED', true),
+        'results' => (int) env('XPLORA_YOUTUBE_RESULTS', 10),
+        'cache_minutes' => (int) env('XPLORA_YOUTUBE_CACHE_MINUTES', 720),
+        'request_timeout' => (int) env('XPLORA_YOUTUBE_TIMEOUT', 15),
+        // Clips longer than this are skipped when auto-selecting a video.
+        'max_duration_seconds' => (int) env('XPLORA_YOUTUBE_MAX_SECONDS', 1500),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Dynamic content generation (AI)
+    |--------------------------------------------------------------------------
+    |
+    | Xplora can ask an OpenAI-compatible chat model to turn a topic's own
+    | content into a fresh set of mini-game rounds. Any provider that speaks
+    | the /chat/completions shape works (OpenAI, Groq, OpenRouter, Together,
+    | a local gateway, ...). When no key is configured the deterministic
+    | rule-based generator is used instead, so the feature always works.
+    |
+    */
+
+    'ai' => [
+        'enabled' => (bool) env('XPLORA_AI_ENABLED', true),
+        'base_url' => env('XPLORA_AI_BASE_URL', 'https://api.openai.com/v1'),
+        'api_key' => env('XPLORA_AI_API_KEY'),
+        'model' => env('XPLORA_AI_MODEL', 'gpt-4o-mini'),
+        'timeout' => (int) env('XPLORA_AI_TIMEOUT', 30),
+        // Number of game rounds generated per topic.
+        'rounds' => (int) env('XPLORA_AI_ROUNDS', 6),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Student notebook
+    |--------------------------------------------------------------------------
+    |
+    | Students can keep one hand-drawn notebook page per topic. Drawings are
+    | stored as PNG data URLs; the limit below keeps payloads reasonable.
+    |
+    */
+
+    'notes' => [
+        'max_bytes' => (int) env('XPLORA_NOTE_MAX_BYTES', 2_000_000),
+    ],
 ];

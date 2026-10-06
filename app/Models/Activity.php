@@ -39,14 +39,29 @@ class Activity extends Model
     }
 
     /**
-     * Rounds used by the number match game: each round is
-     * ["prompt" => "2x + 4 = 10", "answer" => 3].
+     * Rounds played by the mini-game. Each round carries its own kind so a
+     * single activity can mix arithmetic, true/false and multiple choice
+     * questions generated from the topic's content:
      *
-     * @return array<int, array{prompt: string, answer: int|float}>
+     *   ['type' => 'arithmetic', 'prompt' => '2x + 4 = 10', 'answer' => 3, 'options' => [2, 3, 5]]
+     *   ['type' => 'true_false', 'prompt' => 'x² = 49 gives x = 7', 'answer' => 'false', 'options' => ['True', 'False']]
+     *   ['type' => 'multiple_choice', 'prompt' => '...', 'answer' => 'Parabola', 'options' => ['Line', 'Parabola']]
+     *
+     * Legacy rounds without a type are treated as arithmetic.
+     *
+     * @return array<int, array<string, mixed>>
      */
     public function rounds(): array
     {
-        return $this->configuration['rounds'] ?? [];
+        return collect($this->configuration['rounds'] ?? [])
+            ->map(fn (array $round) => [
+                'type' => $round['type'] ?? 'arithmetic',
+                'prompt' => (string) ($round['prompt'] ?? ''),
+                'answer' => $round['answer'] ?? null,
+                'options' => array_values($round['options'] ?? []),
+                'explanation' => $round['explanation'] ?? null,
+            ])
+            ->all();
     }
 
     public function passingPercentage(): int

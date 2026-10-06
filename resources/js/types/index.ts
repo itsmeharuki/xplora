@@ -83,8 +83,11 @@ export interface FeedbackItem {
     explanation: string | null;
 }
 
+export type GameRoundType = 'arithmetic' | 'numeric' | 'true_false' | 'multiple_choice';
+
 export interface GameRound {
     index: number;
+    type?: GameRoundType;
     prompt: string;
     options: (string | number)[];
 }

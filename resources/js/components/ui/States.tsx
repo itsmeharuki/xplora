@@ -1,4 +1,6 @@
 import { Compass, XCircle } from '@phosphor-icons/react';
+import type { IconProps } from '@phosphor-icons/react';
+import type { ComponentType } from 'react';
 import Button from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 
@@ -6,11 +8,14 @@ export function EmptyState({
     title,
     description,
     action,
+    icon: Icon = Compass,
     className,
 }: {
     title: string;
     description?: string;
     action?: React.ReactNode;
+    /** Swap the default compass for a context-specific icon. */
+    icon?: ComponentType<IconProps>;
     className?: string;
 }) {
     return (
@@ -24,7 +29,7 @@ export function EmptyState({
                 aria-hidden="true"
                 className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary-light text-primary-dark"
             >
-                <Compass size={32} />
+                <Icon size={32} />
             </div>
             <h3 className="text-base font-bold text-ink">{title}</h3>
             {description && <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted">{description}</p>}

@@ -1,10 +1,9 @@
 import { Books, CalendarBlank, Check, Circle, CircleNotch, ClipboardText, Target } from '@phosphor-icons/react';
-import type { IconProps } from '@phosphor-icons/react';
 import { Link } from '@inertiajs/react';
-import type { ComponentType } from 'react';
 import Badge from '@/components/ui/Badge';
 import Card, { CardTitle } from '@/components/ui/Card';
 import ProgressBar from '@/components/ui/ProgressBar';
+import StatCard from '@/components/ui/StatCard';
 import { EmptyState } from '@/components/ui/States';
 import StudentLayout from '@/layouts/StudentLayout';
 import { cn, formatDate } from '@/lib/utils';
@@ -68,16 +67,19 @@ export default function Progress({
                     icon={Books}
                     value={summary.topics_total - summary.topics_completed}
                     label="Topics left"
+                    tone="neutral"
                 />
                 <StatCard
                     icon={ClipboardText}
                     value={summary.evaluations_taken}
                     label="Evaluations"
+                    tone="accent"
                 />
                 <StatCard
                     icon={CalendarBlank}
                     value={summary.assessments_taken}
                     label="Assessments"
+                    tone="neutral"
                 />
             </div>
 
@@ -90,6 +92,7 @@ export default function Progress({
                         {terms.map((term) => (
                             <ProgressBar
                                 key={term.slug}
+                                animated={term.percentage > 0}
                                 label={`${term.name} · ${term.completed}/${term.total} topics`}
                                 value={term.percentage}
                             />
@@ -184,27 +187,5 @@ export default function Progress({
                 </Card>
             </div>
         </StudentLayout>
-    );
-}
-
-function StatCard({
-    icon: Icon,
-    value,
-    label,
-}: {
-    icon: ComponentType<IconProps>;
-    value: number | string;
-    label: string;
-}) {
-    return (
-        <div className="flex items-center gap-3 rounded-3xl border border-line bg-white p-4 shadow-card">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-light text-primary-dark">
-                <Icon size={20} aria-hidden="true" />
-            </span>
-            <span className="min-w-0">
-                <span className="block text-lg font-bold leading-tight text-ink">{value}</span>
-                <span className="block truncate text-xs font-medium text-muted">{label}</span>
-            </span>
-        </div>
     );
 }

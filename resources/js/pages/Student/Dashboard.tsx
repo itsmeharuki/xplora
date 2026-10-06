@@ -1,17 +1,26 @@
 import {
+    ArrowClockwise,
+    ArrowRight,
+    BookOpen,
     CaretRight,
     CheckCircle,
     ClipboardText,
+    Compass,
     Notebook,
-    Target,
+    Sparkle,
+    Timer,
 } from '@phosphor-icons/react';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
+import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import Card, { CardTitle } from '@/components/ui/Card';
-import { EmptyState } from '@/components/ui/States';
 import ProgressBar from '@/components/ui/ProgressBar';
+import ProgressRing from '@/components/ui/ProgressRing';
+import StatCard from '@/components/ui/StatCard';
+import { EmptyState } from '@/components/ui/States';
 import StudentLayout from '@/layouts/StudentLayout';
-import { cn, formatDate, greetingForNow } from '@/lib/utils';
+import { cn, formatDate, greetingForNow, pluralize, relativeTime } from '@/lib/utils';
+import type { SharedProps } from '@/types';
 
 interface TermProgress {
     id: number;
@@ -51,10 +60,25 @@ interface AssessmentCard {
     question_count: number;
 }
 
-const activityIcon = {
-    completed: CheckCircle,
-    assessment: ClipboardText,
-    evaluation: Notebook,
+const activityMeta = {
+    completed: {
+        icon: CheckCircle,
+        chip: 'bg-primary-light text-primary-dark',
+        tone: 'green',
+        label: 'Completed',
+    },
+    assessment: {
+        icon: ClipboardText,
+        chip: 'bg-accent/25 text-[#8a6d00]',
+        tone: 'yellow',
+        label: 'Assessment',
+    },
+    evaluation: {
+        icon: Notebook,
+        chip: 'bg-gray-100 text-muted',
+        tone: 'gray',
+        label: 'Evaluation',
+    },
 } as const;
 
 export default function Dashboard({
@@ -72,64 +96,173 @@ export default function Dashboard({
     needsReview: ReviewItem[];
     assessments: AssessmentCard[];
 }) {
+    const user = usePage<SharedProps>().props.auth.user;
+
     const topicsCompleted = terms.reduce((sum, term) => sum + term.completed, 0);
     const topicsTotal = terms.reduce((sum, term) => sum + term.total, 0);
+    const topicsLeft = Math.max(0, topicsTotal - topicsCompleted);
+    const overall = topicsTotal > 0 ? Math.round((topicsCompleted / topicsTotal) * 100) : 0;
+
+    const summary =
+        topicsTotal === 0
+            ? 'Your lessons will show up here as soon as they are published.'
+            : topicsLeft === 0
+              ? 'Every topic is complete — outstanding work!'
+              : `You have finished ${topicsCompleted} of ${topicsTotal} topics. Keep the momentum going.`;
+
+    const today = new Date().toLocaleDateString(undefined, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+    });
 
     return (
         <StudentLayout>
             <div className="space-y-7">
                 {/* Greeting */}
-                <header>
-                    <p className="text-sm font-semibold text-primary-dark">{greetingForNow()},</p>
-                    <h1 className="text-2xl font-bold text-ink sm:text-3xl">{welcome}</h1>
+                <header className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3.5">
+                        <Avatar
+                            avatar={user?.avatar}
+                            name={welcome}
+                            size="lg"
+                            className="hidden sm:inline-flex"
+                        />
+                        <div className="min-w-0">
+                            <p className="text-sm font-semibold text-primary-dark">
+                                {greetingForNow()},
+                            </p>
+                            <h1 className="truncate text-2xl font-bold text-ink sm:text-3xl">
+                                {welcome}
+                            </h1>
+                            <p className="mt-1 text-sm leading-relaxed text-muted">{summary}</p>
+                        </div>
+                    </div>
+                    <div className="hidden shrink-0 items-center gap-2 text-sm font-semibold text-muted md:flex">
+                        <Sparkle size={16} weight="fill" className="text-accent" aria-hidden="true" />
+                        {today}
+                    </div>
                 </header>
 
                 {/* Continue Learning — hero */}
                 <section aria-labelledby="continue-heading">
                     <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-dark via-primary to-primary-dark p-5 text-white shadow-soft sm:p-7">
                         {/* Decorative shapes */}
-                        <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" />
-                        <div aria-hidden="true" className="pointer-events-none absolute -bottom-14 right-24 h-28 w-28 rounded-full bg-white/10" />
+                        <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10"
+                        />
+                        <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/10"
+                        />
+                        <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -left-16 top-1/3 h-32 w-32 rounded-full bg-white/5 blur-xl"
+                        />
 
-                        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="min-w-0">
+                        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0 flex-1">
                                 <p className="text-xs font-bold uppercase tracking-wide text-white/75">
                                     Continue learning
                                 </p>
                                 {continueTarget ? (
                                     <>
-                                        <h2 id="continue-heading" className="mt-3 text-xl font-bold sm:text-2xl">
+                                        <h2
+                                            id="continue-heading"
+                                            className="mt-3 text-xl font-bold sm:text-2xl"
+                                        >
                                             {continueTarget.topic.title}
                                         </h2>
-                                        <p className="mt-1.5 text-sm leading-relaxed text-white/85">
-                                            {continueTarget.term.name} · about {continueTarget.estimated_minutes} min
-                                        </p>
+                                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                                            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/95">
+                                                <Compass size={14} aria-hidden="true" />
+                                                {continueTarget.term.name}
+                                            </span>
+                                            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/95">
+                                                <Timer size={14} aria-hidden="true" />
+                                                About {continueTarget.estimated_minutes} min
+                                            </span>
+                                        </div>
                                     </>
                                 ) : (
-                                    <p id="continue-heading" className="mt-3 text-sm leading-relaxed text-white/85">
-                                        No topics published yet. Your next lesson will appear here once content
-                                        is ready.
+                                    <p
+                                        id="continue-heading"
+                                        className="mt-3 max-w-md text-sm leading-relaxed text-white/85"
+                                    >
+                                        No topics published yet. Your next lesson will appear here
+                                        once content is ready.
                                     </p>
                                 )}
+
+                                <Link
+                                    href={
+                                        continueTarget
+                                            ? `/learn/${continueTarget.term.slug}/${continueTarget.topic.slug}`
+                                            : '/learn'
+                                    }
+                                    className="group mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-white px-6 py-3 text-sm font-bold text-primary-dark shadow-soft transition hover:bg-white/90 focus-visible:outline-white"
+                                >
+                                    {continueTarget ? 'Continue' : 'Browse topics'}
+                                    <ArrowRight
+                                        size={16}
+                                        weight="bold"
+                                        aria-hidden="true"
+                                        className="transition-transform duration-300 group-hover:translate-x-1"
+                                    />
+                                </Link>
                             </div>
-                            {continueTarget ? (
-                                <Link
-                                    href={`/learn/${continueTarget.term.slug}/${continueTarget.topic.slug}`}
-                                    className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-6 py-3 text-sm font-bold text-primary-dark shadow-soft transition hover:bg-white/90 sm:w-auto"
+
+                            {topicsTotal > 0 && (
+                                <ProgressRing
+                                    value={overall}
+                                    size={116}
+                                    stroke={10}
+                                    label={`${overall}% of all topics completed`}
+                                    className="self-center sm:self-auto"
+                                    trackClassName="stroke-white/20"
                                 >
-                                    Continue
-                                    <CaretRight size={16} aria-hidden="true" />
-                                </Link>
-                            ) : (
-                                <Link
-                                    href="/learn"
-                                    className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-6 py-3 text-sm font-bold text-primary-dark shadow-soft transition hover:bg-white/90 sm:w-auto"
-                                >
-                                    Browse topics
-                                    <CaretRight size={16} aria-hidden="true" />
-                                </Link>
+                                    <span className="text-2xl font-bold leading-none">{overall}%</span>
+                                    <span className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-white/75">
+                                        Complete
+                                    </span>
+                                </ProgressRing>
                             )}
                         </div>
+                    </div>
+                </section>
+
+                {/* At-a-glance metrics */}
+                <section aria-label="Learning at a glance">
+                    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                        <StatCard
+                            icon={BookOpen}
+                            value={topicsTotal > 0 ? `${topicsCompleted}/${topicsTotal}` : '0'}
+                            label="Topics done"
+                            tone="primary"
+                            hint={topicsTotal > 0 ? `${overall}% of the course` : undefined}
+                        />
+                        <StatCard
+                            icon={Timer}
+                            value={topicsLeft}
+                            label="Topics left"
+                            tone={topicsLeft === 0 && topicsTotal > 0 ? 'primary' : 'neutral'}
+                            hint={topicsLeft === 0 && topicsTotal > 0 ? 'All caught up' : undefined}
+                        />
+                        <StatCard
+                            icon={ArrowClockwise}
+                            value={needsReview.length}
+                            label="To review"
+                            tone={needsReview.length > 0 ? 'accent' : 'neutral'}
+                            hint={needsReview.length > 0 ? 'Worth another look' : 'Nothing pending'}
+                        />
+                        <StatCard
+                            icon={ClipboardText}
+                            value={assessments.length}
+                            label="Assessments"
+                            tone="primary"
+                            hint={assessments.length > 0 ? 'Ready to take' : undefined}
+                        />
                     </div>
                 </section>
 
@@ -141,7 +274,7 @@ export default function Dashboard({
                                 <CardTitle id="progress-heading">Your progress</CardTitle>
                                 {topicsTotal > 0 && (
                                     <span className="text-sm font-semibold text-primary-dark">
-                                        {topicsCompleted} / {topicsTotal} topics completed
+                                        {pluralize(topicsCompleted, 'topic')} completed
                                     </span>
                                 )}
                             </div>
@@ -151,12 +284,25 @@ export default function Dashboard({
                                     description="Terms will appear here once they are published."
                                 />
                             ) : (
-                                <div className="mt-4 space-y-4">
+                                <div className="mt-5 space-y-2">
                                     {terms.map((term) => (
-                                        <Link key={term.id} href={`/learn/${term.slug}`} className="group block">
-                                            <ProgressBar
-                                                label={`${term.name} · ${term.completed}/${term.total} topics`}
-                                                value={term.percentage}
+                                        <Link
+                                            key={term.id}
+                                            href={`/learn/${term.slug}`}
+                                            className="group flex items-center gap-4 rounded-2xl border border-transparent px-3 py-3 transition hover:border-line hover:bg-canvas"
+                                        >
+                                            <span className="min-w-0 flex-1">
+                                                <ProgressBar
+                                                    animated={term.percentage > 0}
+                                                    label={`${term.name} · ${term.completed}/${term.total} topics`}
+                                                    value={term.percentage}
+                                                />
+                                            </span>
+                                            <CaretRight
+                                                size={16}
+                                                weight="bold"
+                                                aria-hidden="true"
+                                                className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
                                             />
                                         </Link>
                                     ))}
@@ -171,35 +317,78 @@ export default function Dashboard({
                             <CardTitle id="review-heading">Needs review</CardTitle>
                             {needsReview.length === 0 ? (
                                 <EmptyState
+                                    icon={CheckCircle}
                                     title="All caught up"
                                     description="Topics you struggle with will be suggested here."
-                                    className="py-8"
+                                    className="mt-3 py-8"
                                 />
                             ) : (
-                                <ul className="mt-3 space-y-2">
-                                    {needsReview.slice(0, 5).map((item) => (
-                                        <li key={`${item.term.slug}-${item.slug}`}>
-                                            <Link
-                                                href={`/learn/${item.term.slug}/${item.slug}`}
-                                                className="flex items-center gap-3 rounded-2xl border border-line px-4 py-3 transition hover:border-primary hover:bg-canvas"
-                                            >
-                                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-[#8a6d00]">
-                                                    <Target size={18} aria-hidden="true" />
-                                                </span>
-                                                <span className="min-w-0 flex-1">
-                                                    <span className="block truncate text-sm font-semibold text-ink">
-                                                        {item.title}
-                                                    </span>
-                                                    <span className="block truncate text-xs text-muted">
-                                                        {item.term.name}
-                                                    </span>
-                                                </span>
-                                                <span className="shrink-0 text-sm font-bold text-primary-dark">
-                                                    {item.best_score}%
-                                                </span>
-                                            </Link>
+                                <ul className="mt-4 space-y-2">
+                                    {needsReview.slice(0, 5).map((item) => {
+                                        const gap = item.passing_score - item.best_score;
+                                        const tone = gap > 20 ? 'danger' : 'accent';
+
+                                        return (
+                                            <li key={`${item.term.slug}-${item.slug}`}>
+                                                <Link
+                                                    href={`/learn/${item.term.slug}/${item.slug}`}
+                                                    className="group block rounded-2xl border border-line px-4 py-3 transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card"
+                                                >
+                                                    <div className="flex items-center gap-3">
+                                                        <span
+                                                            className={cn(
+                                                                'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+                                                                tone === 'danger'
+                                                                    ? 'bg-red-50 text-red-600'
+                                                                    : 'bg-accent/25 text-[#8a6d00]',
+                                                            )}
+                                                        >
+                                                            <ArrowClockwise
+                                                                size={18}
+                                                                weight="bold"
+                                                                aria-hidden="true"
+                                                            />
+                                                        </span>
+                                                        <span className="min-w-0 flex-1">
+                                                            <span className="block truncate text-sm font-semibold text-ink">
+                                                                {item.title}
+                                                            </span>
+                                                            <span className="block truncate text-xs text-muted">
+                                                                {item.term.name}
+                                                            </span>
+                                                        </span>
+                                                        <span className="shrink-0 text-right">
+                                                            <span className="block text-sm font-bold text-ink">
+                                                                {item.best_score}%
+                                                            </span>
+                                                            <span className="block text-[11px] text-muted">
+                                                                pass {item.passing_score}%
+                                                            </span>
+                                                        </span>
+                                                        <CaretRight
+                                                            size={16}
+                                                            weight="bold"
+                                                            aria-hidden="true"
+                                                            className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
+                                                        />
+                                                    </div>
+                                                    <div className="mt-2.5">
+                                                        <ProgressBar
+                                                            animated
+                                                            showValue={false}
+                                                            tone={tone}
+                                                            value={(item.best_score / Math.max(1, item.passing_score)) * 100}
+                                                        />
+                                                    </div>
+                                                </Link>
+                                            </li>
+                                        );
+                                    })}
+                                    {needsReview.length > 5 && (
+                                        <li className="pt-1 text-center text-xs font-semibold text-muted">
+                                            +{needsReview.length - 5} more to review
                                         </li>
-                                    ))}
+                                    )}
                                 </ul>
                             )}
                         </Card>
@@ -213,47 +402,55 @@ export default function Dashboard({
                             <CardTitle id="activity-heading">Recent activity</CardTitle>
                             {recentActivity.length === 0 ? (
                                 <EmptyState
+                                    icon={Compass}
                                     title="Nothing here yet"
                                     description="Finish a lesson or evaluation and it will show up here."
+                                    className="mt-3 py-8"
                                 />
                             ) : (
-                                <ul className="mt-3 divide-y divide-line">
+                                <ol className="relative mt-4">
+                                    <span
+                                        aria-hidden="true"
+                                        className="absolute bottom-3 left-[19px] top-3 w-px bg-line"
+                                    />
                                     {recentActivity.map((item, index) => {
-                                        const Icon = activityIcon[item.type];
+                                        const meta = activityMeta[item.type];
+                                        const Icon = meta.icon;
+
                                         return (
-                                            <li key={index} className="flex items-start justify-between gap-3 py-3">
-                                                <div className="flex min-w-0 items-start gap-3">
-                                                    <span
-                                                        className={cn(
-                                                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
-                                                            item.type === 'completed'
-                                                                ? 'bg-primary-light text-primary-dark'
-                                                                : 'bg-gray-100 text-muted',
-                                                        )}
-                                                    >
-                                                        <Icon size={18} aria-hidden="true" />
-                                                    </span>
-                                                    <div className="min-w-0">
-                                                        <p className="text-sm font-semibold text-ink">{item.title}</p>
-                                                        <p className="text-sm leading-relaxed text-muted">{item.detail}</p>
-                                                    </div>
+                                            <li
+                                                key={`${item.type}-${index}`}
+                                                className="relative flex items-start gap-3 py-2.5"
+                                            >
+                                                <span
+                                                    className={cn(
+                                                        'z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-4 ring-white',
+                                                        meta.chip,
+                                                    )}
+                                                >
+                                                    <Icon size={18} weight="bold" aria-hidden="true" />
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-semibold text-ink">
+                                                        {item.title}
+                                                    </p>
+                                                    <p className="text-xs leading-relaxed text-muted">
+                                                        {item.detail}
+                                                    </p>
                                                 </div>
-                                                <div className="flex shrink-0 flex-col items-end gap-1">
-                                                    <Badge tone={item.type === 'completed' ? 'green' : 'gray'}>
-                                                        {item.type === 'completed'
-                                                            ? 'Completed'
-                                                            : item.type === 'assessment'
-                                                              ? 'Assessment'
-                                                              : 'Evaluation'}
-                                                    </Badge>
-                                                    <span className="text-xs text-muted">
-                                                        {formatDate(item.at)}
+                                                <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                                                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                                                    <span
+                                                        className="text-[11px] text-muted"
+                                                        title={formatDate(item.at)}
+                                                    >
+                                                        {relativeTime(item.at)}
                                                     </span>
                                                 </div>
                                             </li>
                                         );
                                     })}
-                                </ul>
+                                </ol>
                             )}
                         </Card>
                     </section>
@@ -264,29 +461,47 @@ export default function Dashboard({
                             <CardTitle id="assessments-heading">Term assessments</CardTitle>
                             {assessments.length === 0 ? (
                                 <EmptyState
+                                    icon={ClipboardText}
                                     title="No assessments yet"
                                     description="Term assessments will appear here once published."
+                                    className="mt-3 py-8"
                                 />
                             ) : (
-                                <ul className="mt-3 space-y-2">
+                                <ul className="mt-4 space-y-2">
                                     {assessments.map((assessment) => (
                                         <li key={assessment.id}>
                                             <Link
                                                 href={`/assessments/${assessment.id}`}
-                                                className="flex items-center gap-3 rounded-2xl border border-line px-4 py-3 transition hover:border-primary hover:bg-canvas"
+                                                className="group flex items-center gap-3 rounded-2xl border border-line px-4 py-3 transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card"
                                             >
-                                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary-dark">
-                                                    <ClipboardText size={18} aria-hidden="true" />
+                                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary-dark transition-transform duration-300 group-hover:scale-105">
+                                                    <ClipboardText
+                                                        size={20}
+                                                        weight="bold"
+                                                        aria-hidden="true"
+                                                    />
                                                 </span>
                                                 <span className="min-w-0 flex-1">
                                                     <span className="block truncate text-sm font-semibold text-ink">
                                                         {assessment.title}
                                                     </span>
                                                     <span className="block truncate text-xs text-muted">
-                                                        {assessment.term.name} · {assessment.question_count}{' '}
-                                                        questions
+                                                        {assessment.term.name} ·{' '}
+                                                        {pluralize(
+                                                            assessment.question_count,
+                                                            'question',
+                                                        )}
                                                     </span>
                                                 </span>
+                                                <span className="hidden shrink-0 text-xs font-bold text-primary-dark sm:inline">
+                                                    Start
+                                                </span>
+                                                <CaretRight
+                                                    size={16}
+                                                    weight="bold"
+                                                    aria-hidden="true"
+                                                    className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
+                                                />
                                             </Link>
                                         </li>
                                     ))}

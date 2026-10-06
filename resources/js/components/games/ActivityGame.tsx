@@ -1,4 +1,4 @@
-import { ArrowsClockwise, Check, Trophy, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, Check, Sparkle, Trophy, X } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -15,23 +15,26 @@ interface GameResult {
     correct: Record<string, boolean> | boolean[];
 }
 
+interface Activity {
+    title: string;
+    instructions: string | null;
+    rounds: GameRound[];
+    passing_percentage: number;
+}
+
 /**
- * Mini-game: match the value that solves each prompt.
- * The server grades every submission — this component only collects answers.
+ * Plays a topic's generated challenge. The server grades every submission —
+ * this component only collects the student's answers. Rounds can be
+ * arithmetic, true/false or multiple choice, all in one game.
  */
-export default function NumberMatchGame({
+export default function ActivityGame({
     activity,
     submitUrl,
     initialBestScore = 0,
     initiallyCompleted = false,
     onResult,
 }: {
-    activity: {
-        title: string;
-        instructions: string | null;
-        rounds: GameRound[];
-        passing_percentage: number;
-    };
+    activity: Activity;
     submitUrl: string;
     initialBestScore?: number;
     initiallyCompleted?: boolean;
@@ -54,21 +57,20 @@ export default function NumberMatchGame({
     const shuffledOptions = useMemo(() => {
         if (!round) return [];
 
+        // Keep True/False in a natural order; shuffle the rest.
+        if (round.type === 'true_false') return round.options;
+
         return [...round.options].sort(() => Math.random() - 0.5);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [roundIndex, round?.prompt]);
+    }, [roundIndex, round?.prompt, round?.type]);
 
     if (rounds.length === 0) {
         return (
             <Card>
-                <p className="text-sm text-muted">This game has no rounds configured yet.</p>
+                <p className="text-sm text-muted">This challenge has no rounds configured yet.</p>
             </Card>
         );
     }
-
-    const pick = (option: string | number) => {
-        setSelected(String(option));
-    };
 
     const next = () => {
         if (selected === null || !round) return;
@@ -115,7 +117,7 @@ export default function NumberMatchGame({
                         {result.completed ? <Trophy size={36} /> : <ArrowsClockwise size={36} />}
                     </div>
                     <h3 className="mt-2 text-xl font-bold text-ink">
-                        {result.completed ? 'Activity complete!' : 'Good effort — try again'}
+                        {result.completed ? 'Challenge complete!' : 'Good effort — try again'}
                     </h3>
                     <p className="mt-1 text-sm text-muted">
                         Score: {result.score} / {result.total} ({result.percentage}%)
@@ -142,7 +144,7 @@ export default function NumberMatchGame({
 
                     <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
                         <Button variant="secondary" onClick={retry}>
-                            Retry
+                            Play again
                         </Button>
                     </div>
                 </div>
@@ -154,9 +156,9 @@ export default function NumberMatchGame({
                         const correct = flags[String(item.index)];
 
                         return (
-                            <li key={item.index} className="flex items-center justify-between gap-3 text-sm">
+                            <li key={item.index} className="flex items-start justify-between gap-3 text-sm">
                                 <span className="font-medium text-ink">{item.prompt}</span>
-                                <span className={cn('font-bold', correct ? 'text-primary-dark' : 'text-red-700')}>
+                                <span className={cn('shrink-0 font-bold', correct ? 'text-primary-dark' : 'text-red-700')}>
                                     {correct ? <Check aria-hidden="true" size={14} /> : <X aria-hidden="true" size={14} />}{' '}
                                     {given ?? 'no answer'}
                                 </span>
@@ -192,12 +194,25 @@ export default function NumberMatchGame({
         );
     }
 
+    const isBoolean = round.type === 'true_false';
+    const isChoice = round.type === 'multiple_choice';
+    const gridClass = isBoolean
+        ? 'grid-cols-2'
+        : isChoice
+          ? 'grid-cols-1 sm:grid-cols-2'
+          : 'grid-cols-2 sm:grid-cols-4';
+
     return (
-        <Card>
+        <Card className="overflow-hidden">
             <div className="flex items-start justify-between gap-3">
-                <div>
-                    <h3 className="text-lg font-bold text-ink">{activity.title}</h3>
-                    {activity.instructions && <p className="mt-1 text-sm text-muted">{activity.instructions}</p>}
+                <div className="flex items-start gap-2">
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-[#8a6d00]">
+                        <Sparkle size={18} weight="bold" />
+                    </span>
+                    <div>
+                        <h3 className="text-lg font-bold text-ink">{activity.title}</h3>
+                        {activity.instructions && <p className="mt-1 text-sm text-muted">{activity.instructions}</p>}
+                    </div>
                 </div>
                 <span className="shrink-0 rounded-full bg-primary-light px-3 py-1 text-xs font-bold text-primary-dark">
                     Round {roundIndex + 1}/{rounds.length}
@@ -209,27 +224,36 @@ export default function NumberMatchGame({
             </div>
 
             <div className="mt-6 text-center page-enter" key={roundIndex}>
-                <p className="text-sm font-semibold uppercase tracking-wide text-muted">Solve</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight text-ink sm:text-4xl">{round.prompt}</p>
+                <p className="text-sm font-semibold uppercase tracking-wide text-muted">
+                    {isBoolean ? 'True or false?' : isChoice ? 'Choose the answer' : 'Solve'}
+                </p>
+                <p className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">{round.prompt}</p>
 
-                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className={cn('mt-6 grid gap-3', gridClass)}>
                     {shuffledOptions.map((option) => {
-                        const active = selected === String(option);
+                        const value = String(option);
+                        const active = selected === value;
 
                         return (
                             <button
-                                key={String(option)}
+                                key={value}
                                 type="button"
-                                onClick={() => pick(option)}
+                                onClick={() => setSelected(value)}
                                 aria-pressed={active}
                                 className={cn(
-                                    'min-h-16 rounded-2xl border text-xl font-bold transition',
+                                    'min-h-16 rounded-2xl border px-4 text-lg font-bold transition',
+                                    isChoice ? 'text-left' : 'text-center',
                                     active
                                         ? 'border-primary bg-primary-light text-primary-dark ring-2 ring-primary/30'
                                         : 'border-line bg-white text-ink hover:border-primary/50',
                                 )}
                             >
-                                {option}
+                                {isBoolean && (
+                                    <span aria-hidden="true" className="mr-2 inline-flex align-middle">
+                                        {value === 'True' ? <Check size={20} /> : <X size={20} />}
+                                    </span>
+                                )}
+                                {value}
                             </button>
                         );
                     })}
@@ -242,9 +266,7 @@ export default function NumberMatchGame({
                     <Button onClick={next} disabled={selected === null}>
                         {roundIndex + 1 === rounds.length ? 'Finish' : 'Next round'}
                     </Button>
-                    {attempts > 0 && (
-                        <p className="text-xs text-muted">Previous best: {bestScore}%</p>
-                    )}
+                    {attempts > 0 && <p className="text-xs text-muted">Previous best: {bestScore}%</p>}
                 </div>
             </div>
         </Card>

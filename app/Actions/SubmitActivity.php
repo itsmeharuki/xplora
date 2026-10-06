@@ -35,9 +35,7 @@ class SubmitActivity
 
             foreach ($rounds as $index => $round) {
                 $submitted = $answers[(string) $index] ?? $answers[$index] ?? null;
-                $isCorrect = is_numeric($submitted)
-                    && is_numeric($round['answer'] ?? null)
-                    && abs((float) $submitted - (float) $round['answer']) < 0.000001;
+                $isCorrect = $this->isCorrect($round, $submitted);
 
                 $correctFlags[$index] = $isCorrect;
 
@@ -64,5 +62,32 @@ class SubmitActivity
                 'correct' => $correctFlags,
             ];
         });
+    }
+
+    /**
+     * A round may be an arithmetic expression, a true/false statement or a
+     * multiple choice question, so grading depends on the round type.
+     *
+     * @param  array<string, mixed>  $round
+     */
+    private function isCorrect(array $round, mixed $submitted): bool
+    {
+        if ($submitted === null || $submitted === '' || ! is_scalar($submitted)) {
+            return false;
+        }
+
+        $answer = $round['answer'] ?? null;
+
+        return match ($round['type'] ?? 'arithmetic') {
+            'true_false', 'multiple_choice' => $this->normalize($submitted) === $this->normalize($answer),
+            default => is_numeric($submitted)
+                && is_numeric($answer)
+                && abs((float) $submitted - (float) $answer) < 0.000001,
+        };
+    }
+
+    private function normalize(mixed $value): string
+    {
+        return mb_strtolower(trim((string) $value));
     }
 }

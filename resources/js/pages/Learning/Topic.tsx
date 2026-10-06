@@ -6,12 +6,13 @@ import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { EmptyState } from '@/components/ui/States';
-import NumberMatchGame from '@/components/games/NumberMatchGame';
+import ActivityGame from '@/components/games/ActivityGame';
+import TopicNotebook from '@/components/notes/TopicNotebook';
 import StudentLayout from '@/layouts/StudentLayout';
 import { cn, formatDuration } from '@/lib/utils';
 import type { GameRound, TopicProgressState } from '@/types';
 
-type Stage = 'intro' | 'lesson' | 'video' | 'practice' | 'done';
+type Stage = 'intro' | 'lesson' | 'video' | 'practice' | 'notes' | 'done';
 
 interface TopicProps {
     term: { name: string; slug: string };
@@ -30,7 +31,16 @@ interface TopicProps {
         title: string;
         introduction: string | null;
         sections: { id: number; title: string | null; body: string }[];
-        videos: { id: number; title: string; embed_url: string; duration_seconds: number }[];
+        videos: {
+            id: number;
+            title: string;
+            embed_url: string;
+            watch_url: string;
+            thumbnail_url: string | null;
+            author: string | null;
+            source: string;
+            duration_seconds: number;
+        }[];
     } | null;
     evaluation: {
         id: number;
@@ -48,15 +58,16 @@ interface TopicProps {
         passing_percentage: number;
     } | null;
     progress: TopicProgressState;
+    note: { drawing: string | null; updated_at: string | null; save_url: string };
     navigation: {
         previous: { title: string; slug: string } | null;
         next: { title: string; slug: string } | null;
     };
 }
 
-const stageOrder: Stage[] = ['intro', 'lesson', 'video', 'practice', 'done'];
+const stageOrder: Stage[] = ['intro', 'lesson', 'video', 'practice', 'notes', 'done'];
 
-export default function Topic({ term, topic, lesson, evaluation, activity, progress, navigation }: TopicProps) {
+export default function Topic({ term, topic, lesson, evaluation, activity, progress, note, navigation }: TopicProps) {
     const baseUrl = `/learn/${term.slug}/${topic.slug}`;
     const hasVideo = (lesson?.videos.length ?? 0) > 0;
 
@@ -272,8 +283,15 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                             loading="lazy"
                                         />
                                     </div>
-                                    <p className="mt-1.5 text-xs text-muted">
-                                        {video.title} · {formatDuration(video.duration_seconds)}
+                                    <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
+                                        <span>{video.title}</span>
+                                        {video.author && <span>· {video.author}</span>}
+                                        <span>· {formatDuration(video.duration_seconds)}</span>
+                                        {video.source === 'auto' && (
+                                            <span className="rounded-full bg-accent/25 px-2 py-0.5 font-bold text-[#8a6d00]">
+                                                picked for this lesson
+                                            </span>
+                                        )}
                                     </p>
                                 </div>
                             ))}
@@ -282,6 +300,16 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                             <Button onClick={() => setStage('practice')}>Continue</Button>
                         </div>
                     </Card>
+                )}
+
+                {stage === 'notes' && (
+                    <div className="space-y-5 page-enter">
+                        <TopicNotebook
+                            saveUrl={note.save_url}
+                            initialDrawing={note.drawing}
+                            updatedAt={note.updated_at}
+                        />
+                    </div>
                 )}
 
                 {stage === 'practice' && (
@@ -332,7 +360,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                         )}
 
                         {activity && (
-                            <NumberMatchGame
+                            <ActivityGame
                                 key={activity.id}
                                 activity={{
                                     title: activity.title,
@@ -353,6 +381,18 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                 }}
                             />
                         )}
+
+                        <Card className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+                            <div>
+                                <CardTitle>My notebook</CardTitle>
+                                <p className="mt-1 text-sm text-muted">
+                                    Work it out with a pen — your page is saved to this topic.
+                                </p>
+                            </div>
+                            <Button variant="secondary" onClick={() => setStage('notes')}>
+                                Open notebook
+                            </Button>
+                        </Card>
 
                         {localProgress.completed && (
                             <Card className="border-primary/40 bg-primary-light/60 page-enter">
