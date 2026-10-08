@@ -1,4 +1,5 @@
 import { Check, X } from '@phosphor-icons/react';
+import MathText from '@/components/MathText';
 import { cn } from '@/lib/utils';
 import type { QuestionPayload } from '@/types';
 
@@ -21,9 +22,11 @@ export default function QuestionRenderer({
 }) {
     if (question.type === 'multiple_choice') {
         return (
-            <fieldset>
-                <legend className="mb-4 text-lg font-semibold leading-snug text-ink sm:text-xl">{question.prompt}</legend>
-                <div className="grid gap-3">
+        <fieldset>
+            <legend className="mb-4 text-lg font-semibold leading-snug text-ink sm:text-xl">
+                <MathText text={question.prompt} />
+            </legend>
+            <div className="grid gap-3">
                     {question.choices.map((choice, position) => {
                         const selected = value === choice.id;
 
@@ -53,7 +56,7 @@ export default function QuestionRenderer({
                                 >
                                     {selected ? <Check aria-hidden="true" size={16} weight="bold" /> : LETTERS[position] ?? position + 1}
                                 </span>
-                                <span className="leading-snug">{choice.label}</span>
+                                <MathText text={choice.label} className="leading-snug" />
                             </label>
                         );
                     })}
@@ -64,9 +67,11 @@ export default function QuestionRenderer({
 
     if (question.type === 'true_false') {
         return (
-            <fieldset>
-                <legend className="mb-4 text-lg font-semibold leading-snug text-ink sm:text-xl">{question.prompt}</legend>
-                <div className="grid grid-cols-2 gap-3">
+        <fieldset>
+            <legend className="mb-4 text-lg font-semibold leading-snug text-ink sm:text-xl">
+                <MathText text={question.prompt} />
+            </legend>
+            <div className="grid grid-cols-2 gap-3">
                     {[
                         { value: 'true', label: 'True', Icon: Check },
                         { value: 'false', label: 'False', Icon: X },
@@ -106,7 +111,7 @@ export default function QuestionRenderer({
         return (
             <div>
                 <label htmlFor={`question-${question.id}`} className="mb-4 block text-lg font-semibold leading-snug text-ink sm:text-xl">
-                    {question.prompt}
+                    <MathText text={question.prompt} />
                 </label>
                 <input
                     id={`question-${question.id}`}
@@ -126,7 +131,7 @@ export default function QuestionRenderer({
     return (
         <div>
             <label htmlFor={`question-${question.id}`} className="mb-4 block text-lg font-semibold leading-snug text-ink sm:text-xl">
-                {question.prompt}
+                <MathText text={question.prompt} />
             </label>
             <input
                 id={`question-${question.id}`}

@@ -22,11 +22,17 @@ class TopicController extends Controller
     {
         $this->authorize('manage-content');
 
+        $search = trim((string) $request->query('search', ''));
+
         $topics = Topic::with('term:id,name,order')
             ->when($request->query('term'), fn ($query, $termId) => $query->where('term_id', $termId))
+            ->when($search !== '', fn ($query) => $query->where(fn ($where) => $where
+                ->where('title', 'like', '%'.$search.'%')
+                ->orWhere('slug', 'like', '%'.$search.'%')
+                ->orWhere('short_description', 'like', '%'.$search.'%')))
             ->orderBy('term_id')
             ->orderBy('order')
-            ->paginate(50)
+            ->paginate(10)
             ->withQueryString();
 
         return Inertia::render('Admin/Topics', [
@@ -43,6 +49,7 @@ class TopicController extends Controller
             'terms' => Term::orderBy('order')->get(['id', 'name']),
             'filters' => [
                 'term' => $request->query('term') ? (int) $request->query('term') : null,
+                'search' => $search,
             ],
             'pagination' => [
                 'current_page' => $topics->currentPage(),

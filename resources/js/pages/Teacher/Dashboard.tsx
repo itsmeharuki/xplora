@@ -7,11 +7,14 @@ import {
     Target,
     UsersThree,
 } from '@phosphor-icons/react';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import Card, { CardTitle } from '@/components/ui/Card';
+import Pagination from '@/components/ui/Pagination';
 import ProgressBar from '@/components/ui/ProgressBar';
+import SearchBar from '@/components/ui/SearchBar';
 import StatCard from '@/components/ui/StatCard';
 import { EmptyState } from '@/components/ui/States';
 import TeacherLayout from '@/layouts/TeacherLayout';
@@ -57,11 +60,15 @@ export default function Dashboard({
     sections,
     students,
     pending,
+    filters,
+    pagination,
     summary,
 }: {
     sections: SectionRow[];
     students: StudentRow[];
     pending: PendingRow[];
+    filters: { search?: string };
+    pagination: { current_page: number; last_page: number; total: number };
     summary: {
         sections: number;
         students: number;
@@ -69,6 +76,24 @@ export default function Dashboard({
         class_average: number | null;
     };
 }) {
+    const [search, setSearch] = useState(filters.search ?? '');
+
+    const onSearch = (value: string) => {
+        setSearch(value);
+        router.get('/teacher', value ? { search: value } : {}, { preserveState: true, preserveScroll: true });
+    };
+
+    const goToPage = (page: number) => {
+        router.get(
+            '/teacher',
+            {
+                ...(filters.search ? { search: filters.search } : {}),
+                page,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
+
     return (
         <TeacherLayout>
             <div className="space-y-6">
@@ -141,7 +166,9 @@ export default function Dashboard({
 
                 <div className="grid gap-6 lg:grid-cols-5">
                     {/* Students */}
-                    <section aria-labelledby="students-heading" className="lg:col-span-3">
+                    {/* min-w-0: grid items default to a content-based minimum — a
+                        long display name would otherwise widen the whole column. */}
+                    <section aria-labelledby="students-heading" className="min-w-0 lg:col-span-3">
                         <Card className="h-full">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <CardTitle id="students-heading">Students</CardTitle>
@@ -150,15 +177,30 @@ export default function Dashboard({
                                 </span>
                             </div>
 
+                            <SearchBar
+                                className="mt-4"
+                                value={search}
+                                onChange={setSearch}
+                                onSearch={onSearch}
+                                placeholder="Search students…"
+                            />
+
                             {students.length === 0 ? (
                                 <EmptyState
                                     icon={UsersThree}
-                                    title="No students here yet"
-                                    description="Students appear once they register into one of your sections."
+                                    title={
+                                        filters.search ? 'No students match your search' : 'No students here yet'
+                                    }
+                                    description={
+                                        filters.search
+                                            ? 'Try a different name, username or section.'
+                                            : 'Students appear once they register into one of your sections.'
+                                    }
                                     className="mt-3 py-8"
                                 />
                             ) : (
-                                <ul className="mt-4 space-y-2">
+                                <>
+                                    <ul className="mt-4 space-y-2">
                                     {students.map((student) => (
                                         <li key={student.id}>
                                             <Link
@@ -231,13 +273,21 @@ export default function Dashboard({
                                             </Link>
                                         </li>
                                     ))}
-                                </ul>
+                                    </ul>
+                                    <Pagination
+                                        current={pagination.current_page}
+                                        last={pagination.last_page}
+                                        total={pagination.total}
+                                        noun="students"
+                                        onPage={goToPage}
+                                    />
+                                </>
                             )}
                         </Card>
                     </section>
 
                     {/* Submissions to check */}
-                    <section aria-labelledby="checking-heading" className="lg:col-span-2">
+                    <section aria-labelledby="checking-heading" className="min-w-0 lg:col-span-2">
                         <Card className="h-full">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <CardTitle id="checking-heading">To check</CardTitle>

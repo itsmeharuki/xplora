@@ -1,8 +1,11 @@
 import { CaretRight, Check } from '@phosphor-icons/react';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
+import Pagination from '@/components/ui/Pagination';
 import ProgressBar from '@/components/ui/ProgressBar';
+import SearchBar from '@/components/ui/SearchBar';
 import { EmptyState } from '@/components/ui/States';
 import StudentLayout from '@/layouts/StudentLayout';
 import type { SharedProps } from '@/types';
@@ -25,10 +28,16 @@ interface TopicRow {
 export default function Topics({
     term,
     topics,
+    summary,
+    filters,
+    pagination,
     assessment,
 }: {
     term: { id: number; name: string; slug: string; description: string | null };
     topics: TopicRow[];
+    summary: { completed: number; total: number; percentage: number };
+    filters: { search?: string };
+    pagination: { current_page: number; last_page: number; total: number };
     assessment: {
         id: number;
         title: string;
@@ -37,8 +46,27 @@ export default function Topics({
     } | null;
 }) {
     const canTake = usePage<SharedProps>().props.auth.user?.can_take_quizzes ?? true;
-    const completed = topics.filter((topic) => topic.completed).length;
-    const percentage = topics.length > 0 ? Math.round((completed / topics.length) * 100) : 0;
+    const [search, setSearch] = useState(filters.search ?? '');
+
+    const onSearch = (value: string) => {
+        setSearch(value);
+        router.get(
+            `/learn/${term.slug}`,
+            value ? { search: value } : {},
+            { preserveState: true, preserveScroll: true },
+        );
+    };
+
+    const goToPage = (page: number) => {
+        router.get(
+            `/learn/${term.slug}`,
+            {
+                ...(filters.search ? { search: filters.search } : {}),
+                page,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
 
     return (
         <StudentLayout>
@@ -55,21 +83,34 @@ export default function Topics({
                         <p className="mt-1 text-sm text-muted">{term.description}</p>
                     </div>
                     <Badge tone="green">
-                        {completed}/{topics.length} completed
+                        {summary.completed}/{summary.total} completed
                     </Badge>
                 </div>
                 <div className="mt-4 max-w-md">
-                    <ProgressBar value={percentage} showValue={false} />
+                    <ProgressBar value={summary.percentage} showValue={false} />
                 </div>
             </div>
 
+            <SearchBar
+                className="mb-5 max-w-md"
+                value={search}
+                onChange={setSearch}
+                onSearch={onSearch}
+                placeholder="Search topics…"
+            />
+
             {topics.length === 0 ? (
                 <EmptyState
-                    title="No topics in this term yet"
-                    description="Lessons will appear here once your teacher publishes them."
+                    title={filters.search ? 'No topics match your search' : 'No topics in this term yet'}
+                    description={
+                        filters.search
+                            ? 'Try a different keyword.'
+                            : 'Lessons will appear here once your teacher publishes them.'
+                    }
                 />
             ) : (
-                <ol className="space-y-3">
+                <>
+                    <ol className="space-y-3">
                     {topics.map((topic) => (
                         <li key={topic.id}>
                             <Link href={`/learn/${term.slug}/${topic.slug}`} className="group block">
@@ -112,7 +153,15 @@ export default function Topics({
                             </Link>
                         </li>
                     ))}
-                </ol>
+                    </ol>
+                    <Pagination
+                        current={pagination.current_page}
+                        last={pagination.last_page}
+                        total={pagination.total}
+                        noun="topics"
+                        onPage={goToPage}
+                    />
+                </>
             )}
 
             {assessment && canTake && (

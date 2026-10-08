@@ -31,7 +31,17 @@ class AuthenticatedSessionController extends Controller
 
         Auth::user()?->forceFill(['last_login_at' => now()])->save();
 
-        return Redirect::intended(route('dashboard', absolute: false));
+        // Each role lands on its own home: students study, teachers review
+        // their sections, administrators administer — never a learning
+        // dashboard for the staff accounts.
+        $user = Auth::user();
+        $home = match (true) {
+            $user?->isTeacher() => route('teacher.dashboard', absolute: false),
+            $user?->isContentAdmin() => route('admin.dashboard', absolute: false),
+            default => route('dashboard', absolute: false),
+        };
+
+        return Redirect::intended($home);
     }
 
     /**

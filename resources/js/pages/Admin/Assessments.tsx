@@ -1,9 +1,10 @@
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/FormField';
+import SearchBar from '@/components/ui/SearchBar';
 import AdminLayout from '@/layouts/AdminLayout';
 
 interface AssessmentRow {
@@ -20,10 +21,22 @@ interface TermGroup {
     assessments: AssessmentRow[];
 }
 
-export default function Assessments({ terms }: { terms: TermGroup[] }) {
+export default function Assessments({
+    terms,
+    filters,
+}: {
+    terms: TermGroup[];
+    filters: { search?: string };
+}) {
     const [openFor, setOpenFor] = useState<number | null>(null);
+    const [search, setSearch] = useState(filters.search ?? '');
 
     const createForm = useForm({ title: '', passing_score: 60 });
+
+    const onSearch = (value: string) => {
+        setSearch(value);
+        router.get('/admin/assessments', value ? { search: value } : {}, { preserveState: true, preserveScroll: true });
+    };
 
     return (
         <AdminLayout title="Term assessments">
@@ -31,7 +44,20 @@ export default function Assessments({ terms }: { terms: TermGroup[] }) {
                 An assessment pulls published questions from each topic in the term. Rebuild it whenever topics change.
             </p>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <SearchBar
+                className="mb-5 max-w-md"
+                value={search}
+                onChange={setSearch}
+                onSearch={onSearch}
+                placeholder="Search terms or assessments…"
+            />
+
+            {terms.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-line bg-canvas px-4 py-8 text-center text-sm text-muted">
+                    {filters.search ? 'Nothing matches that search.' : 'No assessments yet.'}
+                </p>
+            ) : (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {terms.map((term) => (
                     <Card key={term.id}>
                         <div className="flex items-center justify-between gap-3">
@@ -97,6 +123,7 @@ export default function Assessments({ terms }: { terms: TermGroup[] }) {
                     </Card>
                 ))}
             </div>
+            )}
         </AdminLayout>
     );
 }

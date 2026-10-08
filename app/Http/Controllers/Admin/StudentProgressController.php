@@ -26,12 +26,24 @@ class StudentProgressController extends Controller
     {
         $this->authorize('manage-content');
 
-        $students = User::query()
-            ->where('role', Role::Student->value)
-            ->orderBy('username')
-            ->get();
+        $search = trim((string) $request->query('search', ''));
 
-        $ids = $students->pluck('id');
+        $base = User::query()
+            ->where('role', Role::Student->value)
+            ->when($search !== '', fn ($query) => $query->where(fn ($where) => $where
+                ->where('username', 'like', '%'.$search.'%')
+                ->orWhere('display_name', 'like', '%'.$search.'%')
+                ->orWhere('section', 'like', '%'.$search.'%')
+                ->orWhere('grade_level', 'like', '%'.$search.'%')));
+
+        // The summary covers every student matching the search; only the rows
+        // shown on this page are paginated.
+        $ids = (clone $base)->pluck('id');
+
+        $students = $base->clone()
+            ->orderBy('username')
+            ->paginate(10)
+            ->withQueryString();
         $publishedTopics = Topic::published()->count();
 
         $progress = $this->aggregate(
@@ -56,7 +68,7 @@ class StudentProgressController extends Controller
                 ->get()
         );
 
-        $rows = $students->map(function (User $student) use ($progress, $evaluations, $assessments, $publishedTopics) {
+        $rows = $students->getCollection()->map(function (User $student) use ($progress, $evaluations, $assessments, $publishedTopics) {
             $stats = $progress->get($student->id);
             $eval = $evaluations->get($student->id);
             $assessment = $assessments->get($student->id);
@@ -85,9 +97,32 @@ class StudentProgressController extends Controller
             ];
         })->values();
 
+        $withActivity = $ids->filter(function ($id) use ($progress, $evaluations) {
+            $stats = $progress->get($id);
+            $eval = $evaluations->get($id);
+
+            return (int) ($stats->completed ?? 0) > 0 || (int) ($eval->total ?? 0) > 0;
+        })->count();
+
+        $averages = $evaluations->pluck('average')
+            ->concat($assessments->pluck('average'))
+            ->filter(fn ($value) => $value !== null);
+
         return Inertia::render('Admin/Students', [
             'students' => $rows,
             'topics_total' => $publishedTopics,
+            'summary' => [
+                'students' => $ids->count(),
+                'with_activity' => $withActivity,
+                'attempts' => (int) $evaluations->sum('total') + (int) $assessments->sum('total'),
+                'class_average' => $averages->isNotEmpty() ? (int) round((float) $averages->avg()) : null,
+            ],
+            'filters' => ['search' => $search],
+            'pagination' => [
+                'current_page' => $students->currentPage(),
+                'last_page' => $students->lastPage(),
+                'total' => $students->total(),
+            ],
         ]);
     }
 

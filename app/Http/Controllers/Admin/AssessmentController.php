@@ -17,15 +17,39 @@ use Inertia\Response;
 class AssessmentController extends Controller
 {
     /**
-     * Assessments grouped by term.
+     * Assessments grouped by term, searchable by term or assessment title.
+     * The list is grouped, so it filters instead of paginating.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $this->authorize('manage-content');
+
+        $search = trim((string) $request->query('search', ''));
 
         $terms = Term::with(['assessments' => fn ($query) => $query->withCount('questions')])
             ->orderBy('order')
             ->get();
+
+        if ($search !== '') {
+            $terms = $terms
+                ->map(function (Term $term) use ($search) {
+                    // A matching term keeps all of its assessments.
+                    if (stripos($term->name, $search) !== false) {
+                        return $term;
+                    }
+
+                    $term->setRelation(
+                        'assessments',
+                        $term->assessments->filter(
+                            fn (Assessment $assessment) => stripos($assessment->title, $search) !== false
+                        )->values(),
+                    );
+
+                    return $term;
+                })
+                ->filter(fn (Term $term) => $term->assessments->isNotEmpty())
+                ->values();
+        }
 
         return Inertia::render('Admin/Assessments', [
             'terms' => $terms->map(fn (Term $term) => [
@@ -39,6 +63,7 @@ class AssessmentController extends Controller
                     'questions_count' => $assessment->questions_count,
                 ])->values(),
             ])->values(),
+            'filters' => ['search' => $search],
         ]);
     }
 

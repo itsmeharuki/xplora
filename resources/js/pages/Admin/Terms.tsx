@@ -1,9 +1,11 @@
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
 import { Input, Select, Textarea } from '@/components/ui/FormField';
+import Pagination from '@/components/ui/Pagination';
+import SearchBar from '@/components/ui/SearchBar';
 import AdminLayout from '@/layouts/AdminLayout';
 
 interface TermRow {
@@ -19,8 +21,22 @@ interface TermRow {
 
 const emptyForm = { name: '', description: '', order: 1, status: 'draft' };
 
-export default function Terms({ terms }: { terms: TermRow[] }) {
+export default function Terms({
+    terms,
+    filters,
+    pagination,
+}: {
+    terms: TermRow[];
+    filters: { search?: string };
+    pagination: { current_page: number; last_page: number; total: number };
+}) {
     const [editingId, setEditingId] = useState<number | null>(null);
+    const [search, setSearch] = useState(filters.search ?? '');
+
+    const onSearch = (value: string) => {
+        setSearch(value);
+        router.get('/admin/terms', value ? { search: value } : {}, { preserveState: true, preserveScroll: true });
+    };
 
     const createForm = useForm({ ...emptyForm });
     const updateForm = useForm({ ...emptyForm });
@@ -42,6 +58,13 @@ export default function Terms({ terms }: { terms: TermRow[] }) {
                 <div className="lg:col-span-2">
                     <Card>
                         <CardTitle>Academic terms</CardTitle>
+                        <SearchBar
+                            className="mt-4"
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={onSearch}
+                            placeholder="Search terms…"
+                        />
                         <div className="mt-4 overflow-x-auto">
                             <table className="w-full text-left text-sm">
                                 <thead>
@@ -54,6 +77,13 @@ export default function Terms({ terms }: { terms: TermRow[] }) {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-line">
+                                    {terms.length === 0 && (
+                                        <tr>
+                                            <td colSpan={5} className="py-6 text-center text-muted">
+                                                {filters.search ? 'No terms match your search.' : 'No terms yet.'}
+                                            </td>
+                                        </tr>
+                                    )}
                                     {terms.map((term) => (
                                         <tr key={term.id}>
                                             <td className="py-3 pr-3 text-muted">{term.order}</td>
@@ -78,6 +108,22 @@ export default function Terms({ terms }: { terms: TermRow[] }) {
                                 </tbody>
                             </table>
                         </div>
+                        <Pagination
+                            current={pagination.current_page}
+                            last={pagination.last_page}
+                            total={pagination.total}
+                            noun="terms"
+                            onPage={(page) =>
+                                router.get(
+                                    '/admin/terms',
+                                    {
+                                        ...(filters.search ? { search: filters.search } : {}),
+                                        page,
+                                    },
+                                    { preserveState: true, preserveScroll: true },
+                                )
+                            }
+                        />
                     </Card>
 
                     {editingId !== null && (

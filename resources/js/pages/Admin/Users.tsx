@@ -5,6 +5,8 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/FormField';
+import Pagination from '@/components/ui/Pagination';
+import SearchBar from '@/components/ui/SearchBar';
 import { EmptyState } from '@/components/ui/States';
 import AdminLayout from '@/layouts/AdminLayout';
 import { cn } from '@/lib/utils';
@@ -39,15 +41,28 @@ export default function Users({
     roles,
     sections,
     teachers,
+    filters,
     pagination,
 }: {
     users: UserRow[];
     roles: { value: string; label: string }[];
     sections: SectionOption[];
     teachers: TeacherRow[];
+    filters: { search?: string };
     pagination: { current_page: number; last_page: number; total: number };
 }) {
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(filters.search ?? '');
+
+    const goToPage = (page: number) => {
+        router.get(
+            '/admin/users',
+            {
+                ...(filters.search ? { search: filters.search } : {}),
+                page,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
 
     const [teacherForm, setTeacherForm] = useState({
         username: '',
@@ -289,23 +304,16 @@ export default function Users({
             <Card className="mt-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <CardTitle>{pagination.total} accounts</CardTitle>
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            router.get('/admin/users', search ? { search } : {}, { preserveState: true });
+                    <SearchBar
+                        className="max-w-md"
+                        value={search}
+                        onChange={setSearch}
+                        onSearch={(value) => {
+                            setSearch(value);
+                            router.get('/admin/users', value ? { search: value } : {}, { preserveState: true });
                         }}
-                        className="flex gap-2"
-                    >
-                        <Input
-                            className="w-56"
-                            placeholder="Search username"
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                        />
-                        <Button type="submit" variant="secondary">
-                            Search
-                        </Button>
-                    </form>
+                        placeholder="Search username, name, email or role…"
+                    />
                 </div>
 
                 <div className="mt-4 overflow-x-auto">
@@ -380,11 +388,13 @@ export default function Users({
                     </table>
                 </div>
 
-                {pagination.last_page > 1 && (
-                    <p className="mt-4 text-sm text-muted">
-                        Page {pagination.current_page} of {pagination.last_page}
-                    </p>
-                )}
+                <Pagination
+                    current={pagination.current_page}
+                    last={pagination.last_page}
+                    total={pagination.total}
+                    noun="accounts"
+                    onPage={goToPage}
+                />
             </Card>
         </AdminLayout>
     );

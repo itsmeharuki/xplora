@@ -1,4 +1,5 @@
 import { CheckCircle, XCircle } from '@phosphor-icons/react';
+import MathText from '@/components/MathText';
 import Card from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
 
@@ -34,7 +35,10 @@ export default function AnswerFeedback({ answers }: { answers: ResultAnswer[] })
                         <div className="flex items-start justify-between gap-3">
                             <p className="font-semibold text-ink">
                                 <span className="mr-2 text-muted">Q{index + 1}.</span>
-                                {answer.prompt ?? 'Question removed since this attempt'}
+                                <MathText
+                                    text={answer.prompt ?? 'Question removed since this attempt'}
+                                    display="inline"
+                                />
                             </p>
                             <span
                                 className={cn(
@@ -58,19 +62,23 @@ export default function AnswerFeedback({ answers }: { answers: ResultAnswer[] })
                             <div className="flex gap-2">
                                 <dt className="font-semibold text-muted">Your answer:</dt>
                                 <dd className={cn('font-medium', answer.is_correct ? 'text-primary-dark' : 'text-red-700')}>
-                                    {answer.your_answer}
+                                    <MathText text={answer.your_answer} display="inline" />
                                 </dd>
                             </div>
                             {!answer.is_correct && (
                                 <div className="flex gap-2">
                                     <dt className="font-semibold text-muted">Correct answer:</dt>
-                                    <dd className="font-medium text-primary-dark">{answer.correct_answer}</dd>
+                                    <dd className="font-medium text-primary-dark">
+                                        <MathText text={answer.correct_answer} display="inline" />
+                                    </dd>
                                 </div>
                             )}
                             {answer.explanation && (
                                 <div className="flex gap-2">
                                     <dt className="font-semibold text-muted">Why:</dt>
-                                    <dd className="text-ink">{answer.explanation}</dd>
+                                    <dd className="text-ink">
+                                        <MathText text={answer.explanation} display="inline" />
+                                    </dd>
                                 </div>
                             )}
                             {answer.topic && (

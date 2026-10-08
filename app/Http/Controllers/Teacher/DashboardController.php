@@ -31,40 +31,55 @@ class DashboardController extends Controller
             ->get(['sections.id', 'sections.grade_level', 'sections.name']);
 
         $sectionNames = $sections->pluck('name')->all();
+        $search = trim((string) $request->query('search', ''));
+
+        // Every student of these sections feeds the summary, section counts
+        // and pending checks; only the rows shown on this page are paginated.
+        $allStudents = User::query()
+            ->where('role', Role::Student->value)
+            ->whereIn('section', $sectionNames)
+            ->get();
+
+        $allIds = $allStudents->pluck('id');
 
         $students = User::query()
             ->where('role', Role::Student->value)
             ->whereIn('section', $sectionNames)
+            ->when($search !== '', fn ($query) => $query->where(fn ($where) => $where
+                ->where('username', 'like', '%'.$search.'%')
+                ->orWhere('display_name', 'like', '%'.$search.'%')
+                ->orWhere('section', 'like', '%'.$search.'%')))
             ->orderBy('grade_level')
             ->orderBy('section')
             ->orderBy('username')
-            ->get();
-
-        $ids = $students->pluck('id');
+            ->paginate(10)
+            ->withQueryString();
         $publishedTopics = Topic::published()->count();
 
+        // Aggregates stay global so the summary and class average are not
+        // skewed by whichever page (or search) is on screen.
         $progress = $this->byUser(
-            TopicProgress::whereIn('user_id', $ids)
+            TopicProgress::whereIn('user_id', $allIds)
                 ->selectRaw('user_id, count(completed_at) as completed, max(last_activity_at) as seen')
                 ->groupBy('user_id')
                 ->get()
         );
 
         $evaluations = $this->byUser(
-            EvaluationAttempt::whereIn('user_id', $ids)
+            EvaluationAttempt::whereIn('user_id', $allIds)
                 ->selectRaw('user_id, count(*) as total, avg(percentage) as average, max(submitted_at) as last')
                 ->groupBy('user_id')
                 ->get()
         );
 
         $assessments = $this->byUser(
-            AssessmentAttempt::whereIn('user_id', $ids)
+            AssessmentAttempt::whereIn('user_id', $allIds)
                 ->selectRaw('user_id, count(*) as total, avg(percentage) as average, max(submitted_at) as last')
                 ->groupBy('user_id')
                 ->get()
         );
 
-        $rows = $students->map(function (User $student) use ($progress, $evaluations, $assessments, $publishedTopics) {
+        $rows = $students->getCollection()->map(function (User $student) use ($progress, $evaluations, $assessments, $publishedTopics) {
             $stats = $progress->get($student->id);
             $eval = $evaluations->get($student->id);
             $assessment = $assessments->get($student->id);
@@ -93,8 +108,8 @@ class DashboardController extends Controller
             ];
         })->values();
 
-        $sectionRows = $sections->map(function ($section) use ($students) {
-            $count = $students->filter(fn (User $student) => $student->section === $section->name)->count();
+        $sectionRows = $sections->map(function ($section) use ($allStudents) {
+            $count = $allStudents->filter(fn (User $student) => $student->section === $section->name)->count();
 
             return [
                 'id' => $section->id,
@@ -104,19 +119,24 @@ class DashboardController extends Controller
             ];
         })->values();
 
-        $pending = $this->pendingChecks($ids);
-        $averages = $rows->flatMap(fn ($row) => array_filter(
-            [$row['evaluations_average'], $row['assessments_average']],
-            fn ($value) => $value !== null,
-        ));
+        $pending = $this->pendingChecks($allIds);
+        $averages = $evaluations->pluck('average')
+            ->concat($assessments->pluck('average'))
+            ->filter(fn ($value) => $value !== null);
 
         return Inertia::render('Teacher/Dashboard', [
             'sections' => $sectionRows,
             'students' => $rows,
             'pending' => $pending,
+            'filters' => ['search' => $search],
+            'pagination' => [
+                'current_page' => $students->currentPage(),
+                'last_page' => $students->lastPage(),
+                'total' => $students->total(),
+            ],
             'summary' => [
                 'sections' => $sectionRows->count(),
-                'students' => $rows->count(),
+                'students' => $allStudents->count(),
                 'to_check' => count($pending),
                 'class_average' => $averages->isNotEmpty() ? (int) round((float) $averages->avg()) : null,
             ],

@@ -1,6 +1,7 @@
 import { CaretLeft, CaretRight, Check, Circle, Trophy } from '@phosphor-icons/react';
 import { Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import MathText from '@/components/MathText';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
@@ -84,6 +85,86 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
     const [localProgress, setLocalProgress] = useState<TopicProgressState>(progress);
     const [gameCompleted, setGameCompleted] = useState(progress.activity_completed);
 
+    const sections = lesson?.sections ?? [];
+
+    /* ------------------------------------------------------------------
+     | Guided reading
+     |
+     | "I've read this" in one click is not reading. A student who has not
+     | finished the lesson steps through it one section at a time, and each
+     | section unlocks the next only after a minimum dwell time AND its end
+     | has actually been scrolled into view. Staff previews and re-reads
+     | (guided = false) move through the steps freely.
+     * ------------------------------------------------------------------*/
+    const guided = canTake && !localProgress.lesson_viewed && sections.length > 0;
+
+    const [step, setStep] = useState(0);
+    const [dwell, setDwell] = useState(0);
+    const [dwellStep, setDwellStep] = useState(0);
+    const [reachedEnd, setReachedEnd] = useState(false);
+    const [readSteps, setReadSteps] = useState<number[]>([]);
+    const [savingLesson, setSavingLesson] = useState(false);
+    const cardRef = useRef<HTMLDivElement>(null);
+    const sectionRef = useRef<HTMLDivElement>(null);
+
+    const sectionWords = (sections[step]?.body ?? '').trim().split(/\s+/).filter(Boolean).length;
+    // ~150ms per word, clamped to 4–15s: enough to force a real pass over
+    // the text without ever feeling like a timer penalty.
+    const requiredMs = Math.min(15000, Math.max(4000, sectionWords * 150));
+    const stepReady = !guided || readSteps.includes(step) || (dwell >= requiredMs && reachedEnd);
+    const timeLeft = Math.max(0, Math.ceil((requiredMs - dwell) / 1000));
+
+    // Reset the dwell clock during render when the step changes — doing it
+    // in an effect would let the previous section's elapsed time leak into
+    // the auto-complete check for a frame, instantly marking the new
+    // section as read.
+    if (dwellStep !== step) {
+        setDwellStep(step);
+        setDwell(0);
+    }
+
+    // Dwell timer for the section currently on screen.
+    useEffect(() => {
+        if (stage !== 'lesson' || !guided || readSteps.includes(step)) {
+            return undefined;
+        }
+
+        const start = Date.now();
+        const timer = window.setInterval(() => setDwell(Date.now() - start), 200);
+
+        return () => window.clearInterval(timer);
+    }, [stage, guided, step, readSteps]);
+
+    // "Reached the end": the section's bottom edge is on screen. Content
+    // that fits the viewport satisfies this immediately.
+    useEffect(() => {
+        if (stage !== 'lesson') {
+            return undefined;
+        }
+
+        const check = () => {
+            const element = sectionRef.current;
+            setReachedEnd(
+                !element || element.getBoundingClientRect().bottom <= window.innerHeight + 64,
+            );
+        };
+        check();
+        window.addEventListener('scroll', check, { passive: true });
+        window.addEventListener('resize', check);
+
+        return () => {
+            window.removeEventListener('scroll', check);
+            window.removeEventListener('resize', check);
+        };
+    }, [stage, step]);
+
+    // Both conditions met → the section counts as read and unlocks the next.
+    useEffect(() => {
+        if (guided && dwell >= requiredMs && reachedEnd && !readSteps.includes(step)) {
+            setReadSteps((current) => [...current, step]);
+        }
+    }, [guided, dwell, requiredMs, reachedEnd, step, readSteps]);
+
     const startTopic = () => {
         // "Topic started" is a real learning event — recorded when the
         // student actually begins, not merely on page load.
@@ -102,6 +183,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
     };
 
     const markLessonViewed = () => {
+        setSavingLesson(true);
         router.post(
             `${baseUrl}/lesson-viewed`,
             {},
@@ -116,9 +198,31 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                     setStage(hasVideo ? 'video' : afterLesson);
                 },
                 onError: () => undefined,
+                onFinish: () => setSavingLesson(false),
             },
         );
     };
+
+    const goToStep = (target: number) => {
+        const bounded = Math.max(0, Math.min(sections.length - 1, target));
+        if (bounded === step) return;
+        // Forward movement requires the current section to be read.
+        if (bounded > step && !stepReady) return;
+        setStep(bounded);
+
+        // New section renders above the buttons — bring its start back into
+        // view so the reader is not staring at stale content.
+        const card = cardRef.current;
+        if (card && card.getBoundingClientRect().top < 0) {
+            card.scrollIntoView({ block: 'start' });
+        }
+    };
+
+    // Practice/video stay locked until the lesson has been read, so the
+    // stage chips cannot be used to skip straight to the tasks.
+    const stagesLocked = guided;
+    const chipOpen = (item: Stage) =>
+        !stagesLocked || item === 'intro' || item === 'lesson' || item === 'notes';
 
     const visibleStages = stageOrder.filter((item) => {
         if (item === 'video') return hasVideo;
@@ -165,25 +269,38 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-2" aria-label="Topic stages">
-                    {visibleStages.map((item, index) => (
-                        <button
-                            key={item}
-                            type="button"
-                            onClick={() => setStage(item)}
-                            aria-current={stage === item ? 'step' : undefined}
-                            className={cn(
-                                'rounded-full px-4 py-1.5 text-xs font-bold capitalize transition',
-                                stage === item
-                                    ? 'bg-primary-dark text-white'
-                                    : index < stageIndex
-                                      ? 'bg-primary-light text-primary-dark'
-                                      : 'bg-white text-muted border border-line',
-                            )}
-                        >
-                            {item === 'done' ? 'complete' : item}
-                        </button>
-                    ))}
+                    {visibleStages.map((item, index) => {
+                        const open = chipOpen(item);
+
+                        return (
+                            <button
+                                key={item}
+                                type="button"
+                                disabled={!open}
+                                onClick={() => open && setStage(item)}
+                                aria-current={stage === item ? 'step' : undefined}
+                                title={open ? undefined : 'Finish reading the lesson first'}
+                                className={cn(
+                                    'rounded-full px-4 py-1.5 text-xs font-bold capitalize transition',
+                                    !open && 'cursor-not-allowed border border-line bg-white text-muted/50',
+                                    open &&
+                                        (stage === item
+                                            ? 'bg-primary-dark text-white'
+                                            : index < stageIndex
+                                              ? 'bg-primary-light text-primary-dark'
+                                              : 'border border-line bg-white text-muted'),
+                                )}
+                            >
+                                {item === 'done' ? 'complete' : item}
+                            </button>
+                        );
+                    })}
                 </div>
+                {stagesLocked && (
+                    <p className="mt-2 text-xs font-semibold text-muted">
+                        Practice unlocks once you have read the lesson.
+                    </p>
+                )}
             </div>
 
             <div className="space-y-5">
@@ -221,36 +338,183 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
 
                 {stage === 'lesson' && (
                     <div className="space-y-5 page-enter">
-                        {lesson ? (
+                        {lesson && sections.length > 0 ? (
+                            <div ref={cardRef}>
+                                <Card>
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <CardTitle>{lesson.title}</CardTitle>
+                                            {lesson.introduction && (
+                                                <p className="mt-1 text-sm text-muted">
+                                                    <MathText text={lesson.introduction} display="inline" />
+                                                </p>
+                                            )}
+                                        </div>
+                                        <span className="shrink-0 rounded-full bg-primary-light px-3 py-1 text-xs font-bold text-primary-dark">
+                                            Section {step + 1} of {sections.length}
+                                        </span>
+                                    </div>
+
+                                    {/* Reading progress — how many sections are actually read */}
+                                    <div className="mt-4">
+                                        <ProgressBar
+                                            value={
+                                                sections.length > 0
+                                                    ? (readSteps.filter((index) => index < sections.length).length /
+                                                          sections.length) *
+                                                          100
+                                                    : 100
+                                            }
+                                            label="Lesson progress"
+                                            showValue={false}
+                                        />
+                                        <ol className="mt-2 flex flex-wrap gap-1.5" aria-label="Sections">
+                                            {sections.map((section, index) => {
+                                                const read = readSteps.includes(index);
+
+                                                return (
+                                                    <li key={section.id}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                index <= step || read || !guided
+                                                                    ? goToStep(index)
+                                                                    : undefined
+                                                            }
+                                                            disabled={index > step && !read && guided}
+                                                            aria-label={`Section ${index + 1}${
+                                                                read ? ' (read)' : ''
+                                                            }`}
+                                                            aria-current={index === step ? 'step' : undefined}
+                                                            className={cn(
+                                                                'flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-[11px] font-bold transition',
+                                                                index === step
+                                                                    ? 'bg-primary-dark text-white'
+                                                                    : read
+                                                                      ? 'bg-primary-light text-primary-dark'
+                                                                      : 'cursor-not-allowed border border-line bg-white text-muted/60',
+                                                            )}
+                                                        >
+                                                            {read && index !== step ? (
+                                                                <Check size={12} weight="bold" aria-hidden="true" />
+                                                            ) : (
+                                                                index + 1
+                                                            )}
+                                                        </button>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ol>
+                                    </div>
+
+                                    {/* Current section only — one thing to read at a time */}
+                                    <section
+                                        key={step}
+                                        ref={sectionRef}
+                                        className="page-enter mt-5 rounded-2xl bg-canvas p-4 sm:p-5"
+                                    >
+                                        <p className="text-xs font-bold uppercase tracking-wide text-primary-dark">
+                                            Step {step + 1}
+                                        </p>
+                                        {sections[step]?.title && (
+                                            <h3 className="mt-1 font-bold text-ink">{sections[step].title}</h3>
+                                        )}
+                                        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink">
+                                            <MathText text={sections[step]?.body ?? ''} display="inline" />
+                                        </p>
+                                    </section>
+
+                                    {/* Reading meter — only in guided mode, and only while the
+                                        section has not been read yet. */}
+                                    {guided && !readSteps.includes(step) && (
+                                        <div
+                                            aria-live="polite"
+                                            className="mt-4 rounded-2xl border border-line bg-white px-4 py-3"
+                                        >
+                                            {stepReady ? (
+                                                <p className="flex items-center gap-2 text-sm font-semibold text-primary-dark">
+                                                    <Check size={16} weight="bold" aria-hidden="true" />
+                                                    Section read — continue when you are ready.
+                                                </p>
+                                            ) : (
+                                                <>
+                                                    <div className="flex items-center justify-between gap-3 text-sm">
+                                                        <span className="font-semibold text-ink">
+                                                            {reachedEnd
+                                                                ? 'Reading…'
+                                                                : 'Scroll to the end of this section'}
+                                                        </span>
+                                                        <span className="shrink-0 font-semibold text-muted">
+                                                            {timeLeft}s
+                                                        </span>
+                                                    </div>
+                                                    <div className="mt-2">
+                                                        <ProgressBar
+                                                            value={
+                                                                reachedEnd
+                                                                    ? Math.min(
+                                                                          100,
+                                                                          (dwell / requiredMs) * 100,
+                                                                      )
+                                                                    : 0
+                                                            }
+                                                            showValue={false}
+                                                            label="Section read time"
+                                                        />
+                                                    </div>
+                                                    <p className="mt-2 text-xs text-muted">
+                                                        {reachedEnd
+                                                            ? 'Take your time — the next section unlocks in a moment.'
+                                                            : 'Read through, then scroll down to the end of the section.'}
+                                                    </p>
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                                        <Button
+                                            variant="secondary"
+                                            onClick={() => goToStep(step - 1)}
+                                            disabled={step === 0}
+                                        >
+                                            <CaretLeft size={16} aria-hidden="true" /> Back
+                                        </Button>
+
+                                        {step < sections.length - 1 ? (
+                                            <Button onClick={() => goToStep(step + 1)} disabled={!stepReady}>
+                                                Next section <CaretRight size={16} aria-hidden="true" />
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                onClick={markLessonViewed}
+                                                disabled={!stepReady}
+                                                loading={savingLesson}
+                                            >
+                                                {localProgress.lesson_viewed ? (
+                                                    'Continue'
+                                                ) : (
+                                                    <>
+                                                        I've read this
+                                                        <Check size={16} aria-hidden="true" />
+                                                    </>
+                                                )}
+                                            </Button>
+                                        )}
+                                    </div>
+                                </Card>
+                            </div>
+                        ) : lesson ? (
                             <Card>
                                 <CardTitle>{lesson.title}</CardTitle>
-                                {lesson.introduction && <p className="mt-2 text-muted">{lesson.introduction}</p>}
-
-                                <div className="mt-5 space-y-5">
-                                    {lesson.sections.length === 0 && (
-                                        <EmptyState
-                                            title="Lesson content coming soon"
-                                            description="Your teacher has not published any sections for this topic yet."
-                                        />
-                                    )}
-                                    {lesson.sections.map((section, index) => (
-                                        <section key={section.id} className="rounded-2xl bg-canvas p-4 sm:p-5">
-                                            <p className="text-xs font-bold uppercase tracking-wide text-primary-dark">
-                                                Step {index + 1}
-                                            </p>
-                                            {section.title && <h3 className="mt-1 font-bold text-ink">{section.title}</h3>}
-                                            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink">
-                                                {section.body}
-                                            </p>
-                                        </section>
-                                    ))}
+                                <div className="mt-4">
+                                    <EmptyState
+                                        title="Lesson content coming soon"
+                                        description="Your teacher has not published any sections for this topic yet."
+                                    />
                                 </div>
-
                                 <div className="mt-6">
-                                    <Button
-                                        onClick={markLessonViewed}
-                                        loading={false}
-                                    >
+                                    <Button onClick={markLessonViewed} loading={savingLesson}>
                                         {localProgress.lesson_viewed ? 'Continue' : "I've read this"}
                                     </Button>
                                 </div>

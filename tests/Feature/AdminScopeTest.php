@@ -184,11 +184,15 @@ class AdminScopeTest extends TestCase
                 ->where('evaluationAttempts.0.url', "/results/evaluations/{$attempt->id}"));
     }
 
-    public function test_the_dashboard_flags_admin_accounts_as_not_quiz_takers(): void
+    public function test_the_learning_dashboard_is_students_only(): void
     {
+        // Administrators administer: /dashboard bounces them to /admin so
+        // they never see the student task/minigame dashboard.
         $this->actingAs($this->makeAdmin());
 
-        $this->get('/dashboard')
+        $this->get('/dashboard')->assertRedirect('/admin');
+
+        $this->get('/admin')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('auth.user.can_take_quizzes', false));
@@ -199,5 +203,39 @@ class AdminScopeTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('auth.user.can_take_quizzes', true));
+    }
+
+    public function test_logging_in_lands_each_role_on_its_own_home(): void
+    {
+        $section = \App\Models\Section::create(['grade_level' => 'Grade 10', 'name' => 'Amarillo']);
+
+        \App\Models\User::create([
+            'username' => 'root',
+            'password' => bcrypt('password'),
+            'role' => Role::SystemAdmin,
+        ]);
+        \App\Models\User::create([
+            'username' => 'faculty',
+            'password' => bcrypt('password'),
+            'role' => Role::Teacher,
+        ]);
+        \App\Models\User::create([
+            'username' => 'pupil',
+            'password' => bcrypt('password'),
+            'role' => Role::Student,
+            'grade_level' => $section->grade_level,
+            'section' => $section->name,
+        ]);
+
+        $this->post('/login', ['username' => 'root', 'password' => 'password'])
+            ->assertRedirect('/admin');
+        $this->post('/logout');
+
+        $this->post('/login', ['username' => 'faculty', 'password' => 'password'])
+            ->assertRedirect('/teacher');
+        $this->post('/logout');
+
+        $this->post('/login', ['username' => 'pupil', 'password' => 'password'])
+            ->assertRedirect('/dashboard');
     }
 }

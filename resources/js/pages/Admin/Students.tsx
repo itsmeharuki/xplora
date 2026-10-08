@@ -1,8 +1,11 @@
 import { ArrowRight, CaretRight, ClipboardText, Target, UsersThree } from '@phosphor-icons/react';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import Card from '@/components/ui/Card';
+import Pagination from '@/components/ui/Pagination';
 import ProgressBar from '@/components/ui/ProgressBar';
+import SearchBar from '@/components/ui/SearchBar';
 import StatCard from '@/components/ui/StatCard';
 import { EmptyState } from '@/components/ui/States';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -25,48 +28,86 @@ interface StudentRow {
     last_active_at: string | null;
 }
 
-export default function Students({ students, topics_total }: { students: StudentRow[]; topics_total: number }) {
-    const withActivity = students.filter((row) => row.completed_topics > 0 || row.evaluations_taken > 0);
-    const classAverage =
-        students.length > 0
-            ? Math.round(
-                  students.reduce((sum, row) => sum + (row.evaluations_average ?? row.assessments_average ?? 0), 0) /
-                      students.length,
-              )
-            : 0;
+export default function Students({
+    students,
+    topics_total,
+    summary,
+    filters,
+    pagination,
+}: {
+    students: StudentRow[];
+    topics_total: number;
+    summary: {
+        students: number;
+        with_activity: number;
+        attempts: number;
+        class_average: number | null;
+    };
+    filters: { search?: string };
+    pagination: { current_page: number; last_page: number; total: number };
+}) {
+    const [search, setSearch] = useState(filters.search ?? '');
+
+    const onSearch = (value: string) => {
+        setSearch(value);
+        router.get('/admin/students', value ? { search: value } : {}, { preserveState: true, preserveScroll: true });
+    };
+
+    const goToPage = (page: number) => {
+        router.get(
+            '/admin/students',
+            {
+                ...(filters.search ? { search: filters.search } : {}),
+                page,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
 
     return (
         <AdminLayout title="Student progress">
             <p className="-mt-2 mb-6 max-w-2xl text-sm leading-relaxed text-muted">
                 A read-only overview across {pluralize(topics_total, 'published topic')}.{' '}
-                {withActivity.length > 0
-                    ? `${pluralize(withActivity.length, 'student')} has started learning.`
+                {summary.with_activity > 0
+                    ? `${pluralize(summary.with_activity, 'student')} has started learning.`
                     : 'No student has started yet.'}
             </p>
 
             <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-                <StatCard icon={UsersThree} value={students.length} label="Students" hint="Enrolled accounts" />
+                <StatCard icon={UsersThree} value={summary.students} label="Students" hint="Match this filter" />
                 <StatCard
                     icon={Target}
-                    value={classAverage > 0 ? `${classAverage}%` : '—'}
+                    value={summary.class_average !== null ? `${summary.class_average}%` : '—'}
                     label="Class average"
                     tone="accent"
                     hint="Across all attempts"
                 />
                 <StatCard
                     icon={ClipboardText}
-                    value={students.reduce((sum, row) => sum + row.evaluations_taken + row.assessments_taken, 0)}
+                    value={summary.attempts}
                     label="Attempts submitted"
                     tone="primary"
                     hint="Waiting to be checked"
                 />
             </div>
 
+            <SearchBar
+                className="mb-4 max-w-md"
+                value={search}
+                onChange={setSearch}
+                onSearch={onSearch}
+                placeholder="Search name, username or section…"
+            />
+
             {students.length === 0 ? (
                 <EmptyState
                     icon={UsersThree}
-                    title="No students yet"
-                    description="Student accounts appear here as soon as they register."
+                    title={filters.search ? 'No students match your search' : 'No students yet'}
+                    description={
+                        filters.search
+                            ? 'Try a different name, username or section.'
+                            : 'Student accounts appear here as soon as they register.'
+                    }
                 />
             ) : (
                 <Card padded={false}>
@@ -145,10 +186,19 @@ export default function Students({ students, topics_total }: { students: Student
             )}
 
             {students.length > 0 && (
-                <p className="mt-4 flex items-center gap-2 text-xs text-muted">
+                <>
+                    <Pagination
+                        current={pagination.current_page}
+                        last={pagination.last_page}
+                        total={pagination.total}
+                        noun="students"
+                        onPage={goToPage}
+                    />
+                    <p className="mt-4 flex items-center gap-2 text-xs text-muted">
                     <ArrowRight size={14} aria-hidden="true" />
-                    Open a student to check their submitted answers.
-                </p>
+                        Open a student to check their submitted answers.
+                    </p>
+                </>
             )}
         </AdminLayout>
     );

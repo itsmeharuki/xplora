@@ -16,13 +16,18 @@ class TermController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        $search = trim((string) $request->query('search', ''));
 
         $terms = Term::query()
             ->published()
             ->with(['assessments' => fn ($query) => $query->published()])
             ->withCount(['topics as total_topics' => fn ($query) => $query->published()])
+            ->when($search !== '', fn ($query) => $query->where(fn ($where) => $where
+                ->where('name', 'like', '%'.$search.'%')
+                ->orWhere('description', 'like', '%'.$search.'%')))
             ->orderBy('order')
-            ->get();
+            ->paginate(6)
+            ->withQueryString();
 
         $completedPerTerm = TopicProgress::query()
             ->where('user_id', $user->id)
@@ -32,7 +37,7 @@ class TermController extends Controller
             ->groupBy(fn ($row) => $row->topic?->term_id);
 
         return Inertia::render('Learning/Terms', [
-            'terms' => $terms->map(fn (Term $term) => [
+            'terms' => collect($terms->items())->map(fn (Term $term) => [
                 'id' => $term->id,
                 'name' => $term->name,
                 'slug' => $term->slug,
@@ -44,6 +49,12 @@ class TermController extends Controller
                     : 0,
                 'has_assessment' => $term->publishedAssessment() !== null,
             ])->values(),
+            'filters' => ['search' => $search],
+            'pagination' => [
+                'current_page' => $terms->currentPage(),
+                'last_page' => $terms->lastPage(),
+                'total' => $terms->total(),
+            ],
         ]);
     }
 }

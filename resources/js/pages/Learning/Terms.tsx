@@ -1,7 +1,10 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
+import Pagination from '@/components/ui/Pagination';
 import ProgressBar from '@/components/ui/ProgressBar';
+import SearchBar from '@/components/ui/SearchBar';
 import { EmptyState } from '@/components/ui/States';
 import StudentLayout from '@/layouts/StudentLayout';
 
@@ -16,7 +19,33 @@ interface TermCard {
     has_assessment: boolean;
 }
 
-export default function Terms({ terms }: { terms: TermCard[] }) {
+export default function Terms({
+    terms,
+    filters,
+    pagination,
+}: {
+    terms: TermCard[];
+    filters: { search?: string };
+    pagination: { current_page: number; last_page: number; total: number };
+}) {
+    const [search, setSearch] = useState(filters.search ?? '');
+
+    const onSearch = (value: string) => {
+        setSearch(value);
+        router.get('/learn', value ? { search: value } : {}, { preserveState: true, preserveScroll: true });
+    };
+
+    const goToPage = (page: number) => {
+        router.get(
+            '/learn',
+            {
+                ...(filters.search ? { search: filters.search } : {}),
+                page,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
+
     return (
         <StudentLayout>
             <div className="mb-6">
@@ -24,13 +53,26 @@ export default function Terms({ terms }: { terms: TermCard[] }) {
                 <p className="mt-1 text-sm text-muted">Each term is a guided path of topics.</p>
             </div>
 
+            <SearchBar
+                className="mb-5 max-w-md"
+                value={search}
+                onChange={setSearch}
+                onSearch={onSearch}
+                placeholder="Search terms…"
+            />
+
             {terms.length === 0 ? (
                 <EmptyState
-                    title="No terms available yet"
-                    description="Your teacher has not published any terms. Check back soon."
+                    title={filters.search ? 'No terms match your search' : 'No terms available yet'}
+                    description={
+                        filters.search
+                            ? 'Try a different keyword.'
+                            : 'Your teacher has not published any terms. Check back soon.'
+                    }
                 />
             ) : (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {terms.map((term) => (
                         <Link key={term.id} href={`/learn/${term.slug}`} className="group">
                             <Card className="h-full transition group-hover:-translate-y-1 group-hover:shadow-soft">
@@ -49,7 +91,15 @@ export default function Terms({ terms }: { terms: TermCard[] }) {
                             </Card>
                         </Link>
                     ))}
-                </div>
+                    </div>
+                    <Pagination
+                        current={pagination.current_page}
+                        last={pagination.last_page}
+                        total={pagination.total}
+                        noun="terms"
+                        onPage={goToPage}
+                    />
+                </>
             )}
         </StudentLayout>
     );

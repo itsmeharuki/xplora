@@ -1,9 +1,8 @@
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import {
     CalendarBlank,
     ChartBar,
     ClipboardText,
-    Compass,
     GearSix,
     Notebook,
     SquaresFour,
@@ -31,19 +30,7 @@ export default function AdminLayout({ children, title }: { children: ReactNode; 
     ];
 
     return (
-        <AppShell
-            nav={nav}
-            badge="Admin"
-            footerExtra={
-                <Link
-                    href="/dashboard"
-                    className="flex items-center gap-3 rounded-2xl border border-line px-3 py-2.5 text-sm font-semibold text-primary-dark transition hover:border-primary hover:bg-primary-light/50"
-                >
-                    <Compass aria-hidden="true" size={20} />
-                    Back to learning
-                </Link>
-            }
-        >
+        <AppShell nav={nav} badge="Admin">
             {title && <h1 className="mb-4 text-2xl font-bold text-ink">{title}</h1>}
             {children}
         </AppShell>

@@ -17,7 +17,8 @@ class DashboardController extends Controller
      * The dashboard answers: where am I, what did I finish,
      * what should I do next, which topics need review.
      *
-     * Teachers do not study, so they are routed to their own dashboard.
+     * It is the students' learning dashboard. Teachers and administrators
+     * never study here — they are routed to their own area.
      */
     public function show(Request $request): Response|RedirectResponse
     {
@@ -25,6 +26,10 @@ class DashboardController extends Controller
 
         if ($user?->isTeacher()) {
             return redirect()->route('teacher.dashboard');
+        }
+
+        if ($user?->isContentAdmin()) {
+            return redirect()->route('admin.dashboard');
         }
 
         $terms = Term::query()

@@ -22,19 +22,31 @@ class TopicController extends Controller
         $this->authorize('view', $term);
 
         $user = $request->user();
+        $search = trim((string) $request->query('search', ''));
+
+        // Every published topic of the term feeds the header progress summary;
+        // the list below is what gets searched and paginated.
+        $publishedIds = $term->publishedTopics()->pluck('id');
+
+        $progress = TopicProgress::where('user_id', $user->id)
+            ->whereIn('topic_id', $publishedIds)
+            ->get()
+            ->keyBy('topic_id');
+
+        $completedAll = $progress->filter(fn (TopicProgress $row) => $row->isCompleted())->count();
+        $totalAll = $publishedIds->count();
 
         $topics = $term->publishedTopics()
             ->with([
                 'evaluations' => fn ($query) => $query->published(),
                 'activities' => fn ($query) => $query->published(),
             ])
+            ->when($search !== '', fn ($query) => $query->where(fn ($where) => $where
+                ->where('title', 'like', '%'.$search.'%')
+                ->orWhere('short_description', 'like', '%'.$search.'%')))
             ->orderBy('order')
-            ->get();
-
-        $progress = TopicProgress::where('user_id', $user->id)
-            ->whereIn('topic_id', $topics->pluck('id'))
-            ->get()
-            ->keyBy('topic_id');
+            ->paginate(10)
+            ->withQueryString();
 
         $assessment = $term->publishedAssessment();
         $lastAssessmentAttempt = $assessment
@@ -48,7 +60,7 @@ class TopicController extends Controller
                 'slug' => $term->slug,
                 'description' => $term->description,
             ],
-            'topics' => $topics->map(fn (Topic $topic) => [
+            'topics' => $topics->getCollection()->map(fn (Topic $topic) => [
                 'id' => $topic->id,
                 'title' => $topic->title,
                 'slug' => $topic->slug,
@@ -62,6 +74,17 @@ class TopicController extends Controller
                 'has_evaluation' => $topic->publishedEvaluation() !== null,
                 'has_activity' => $topic->publishedActivity() !== null,
             ])->values(),
+            'summary' => [
+                'completed' => $completedAll,
+                'total' => $totalAll,
+                'percentage' => $totalAll > 0 ? (int) round(($completedAll / $totalAll) * 100) : 0,
+            ],
+            'filters' => ['search' => $search],
+            'pagination' => [
+                'current_page' => $topics->currentPage(),
+                'last_page' => $topics->lastPage(),
+                'total' => $topics->total(),
+            ],
             'assessment' => $assessment ? [
                 'id' => $assessment->id,
                 'title' => $assessment->title,

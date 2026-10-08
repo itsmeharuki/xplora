@@ -1,0 +1,65 @@
+import { MagnifyingGlass } from '@phosphor-icons/react';
+import { cn } from '@/lib/utils';
+import Button from './Button';
+
+interface SearchBarProps {
+    value: string;
+    onChange: (value: string) => void;
+    onSearch: (value: string) => void;
+    placeholder?: string;
+    className?: string;
+}
+
+/**
+ * Shared search box for list pages. Submits on Enter or the Search button
+ * so filtering always goes through the server with the rest of the filters.
+ */
+export default function SearchBar({
+    value,
+    onChange,
+    onSearch,
+    placeholder = 'Search…',
+    className,
+}: SearchBarProps) {
+    return (
+        <form
+            role="search"
+            className={cn('flex flex-wrap items-center gap-2', className)}
+            onSubmit={(event) => {
+                event.preventDefault();
+                onSearch(value.trim());
+            }}
+        >
+            <div className="relative min-w-0 flex-1">
+                <MagnifyingGlass
+                    aria-hidden="true"
+                    size={16}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                />
+                <input
+                    type="search"
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    placeholder={placeholder}
+                    aria-label="Search"
+                    className="w-full rounded-2xl border border-line bg-white py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-muted/70 transition focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
+                />
+            </div>
+            <Button type="submit" variant="secondary" className="min-h-10 px-5 py-2">
+                Search
+            </Button>
+            {value !== '' && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        onChange('');
+                        onSearch('');
+                    }}
+                    className="text-sm font-semibold text-muted hover:text-primary-dark"
+                >
+                    Clear
+                </button>
+            )}
+        </form>
+    );
+}

@@ -87,7 +87,9 @@ export default function Profile({
                     size="xl"
                     className="shadow-soft"
                 />
-                <div className="min-w-0 flex-1">
+                {/* w-full: the card is items-start on mobile, so without it a long
+                    (100-char) display name sizes the column and overflows. */}
+                <div className="w-full min-w-0 flex-1">
                     <h2 className="truncate text-xl font-bold text-ink">
                         {profile.display_name || profile.username}
                     </h2>

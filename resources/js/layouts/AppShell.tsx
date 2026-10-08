@@ -36,12 +36,10 @@ function navLinkClass(active: boolean): string {
 export default function AppShell({
     nav,
     badge,
-    footerExtra,
     children,
 }: {
     nav: NavItem[];
     badge?: string;
-    footerExtra?: ReactNode;
     children: ReactNode;
 }) {
     const page = usePage<SharedProps>();
@@ -86,7 +84,6 @@ export default function AppShell({
                 </nav>
 
                 <div className="space-y-3 border-t border-line p-3">
-                    {footerExtra}
                     <div className="flex items-center gap-3 rounded-2xl bg-canvas p-3">
                         <Link
                             href="/profile"

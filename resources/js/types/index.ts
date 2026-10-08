@@ -1,4 +1,4 @@
-export type Role = 'student' | 'content_admin' | 'system_admin';
+export type Role = 'student' | 'teacher' | 'content_admin' | 'system_admin';
 
 export interface AuthUser {
     id: number;

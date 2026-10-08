@@ -1,8 +1,11 @@
 import { Link, router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
 import { Input, Select, Textarea } from '@/components/ui/FormField';
+import Pagination from '@/components/ui/Pagination';
+import SearchBar from '@/components/ui/SearchBar';
 import AdminLayout from '@/layouts/AdminLayout';
 
 interface TopicRow {
@@ -29,7 +32,7 @@ export default function Topics({
 }: {
     topics: TopicRow[];
     terms: TermOption[];
-    filters: { term?: number | null };
+    filters: { term?: number | null; search?: string };
     pagination: { current_page: number; last_page: number; total: number };
 }) {
     const createForm = useForm({
@@ -42,9 +45,30 @@ export default function Topics({
         status: 'draft',
     });
 
+    const [search, setSearch] = useState(filters.search ?? '');
+
     const goToPage = (page: number) => {
-        const params = filters.term ? `?term=${filters.term}&page=${page}` : `?page=${page}`;
-        router.get(`/admin/topics${params}`, {}, { preserveState: true, preserveScroll: true });
+        router.get(
+            '/admin/topics',
+            {
+                ...(filters.term ? { term: filters.term } : {}),
+                ...(filters.search ? { search: filters.search } : {}),
+                page,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
+
+    const onSearch = (value: string) => {
+        setSearch(value);
+        router.get(
+            '/admin/topics',
+            {
+                ...(filters.term ? { term: filters.term } : {}),
+                ...(value ? { search: value } : {}),
+            },
+            { preserveState: true, preserveScroll: true },
+        );
     };
 
     return (
@@ -60,7 +84,10 @@ export default function Topics({
                                 onChange={(event) =>
                                     router.get(
                                         '/admin/topics',
-                                        event.target.value ? { term: Number(event.target.value) } : {},
+                                        {
+                                            ...(event.target.value ? { term: Number(event.target.value) } : {}),
+                                            ...(filters.search ? { search: filters.search } : {}),
+                                        },
                                         { preserveState: true },
                                     )
                                 }
@@ -73,6 +100,14 @@ export default function Topics({
                                 ))}
                             </Select>
                         </div>
+
+                        <SearchBar
+                            className="mt-4 max-w-md"
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={onSearch}
+                            placeholder="Search topics…"
+                        />
 
                         <div className="mt-4 overflow-x-auto">
                             <table className="w-full text-left text-sm">
@@ -89,9 +124,11 @@ export default function Topics({
                                 <tbody className="divide-y divide-line">
                                     {topics.length === 0 && (
                                         <tr>
-                                            <td colSpan={6} className="py-6 text-center text-muted">
-                                                No topics yet. Create the first one on the right.
-                                            </td>
+                                        <td colSpan={6} className="py-6 text-center text-muted">
+                                            {filters.search
+                                                ? 'No topics match your search.'
+                                                : 'No topics yet. Create the first one on the right.'}
+                                        </td>
                                         </tr>
                                     )}
                                     {topics.map((topic) => (
@@ -134,29 +171,13 @@ export default function Topics({
                             </table>
                         </div>
 
-                        {pagination.last_page > 1 && (
-                            <div className="mt-4 flex items-center justify-between text-sm">
-                                <span className="text-muted">
-                                    Page {pagination.current_page} of {pagination.last_page} · {pagination.total} topics
-                                </span>
-                                <div className="flex gap-2">
-                                    <Button
-                                        variant="secondary"
-                                        disabled={pagination.current_page <= 1}
-                                        onClick={() => goToPage(pagination.current_page - 1)}
-                                    >
-                                        Previous
-                                    </Button>
-                                    <Button
-                                        variant="secondary"
-                                        disabled={pagination.current_page >= pagination.last_page}
-                                        onClick={() => goToPage(pagination.current_page + 1)}
-                                    >
-                                        Next
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
+                        <Pagination
+                            current={pagination.current_page}
+                            last={pagination.last_page}
+                            total={pagination.total}
+                            noun="topics"
+                            onPage={goToPage}
+                        />
                     </Card>
                 </div>
 

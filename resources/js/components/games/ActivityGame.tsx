@@ -1,5 +1,6 @@
 import { ArrowsClockwise, Check, Sparkle, Trophy, X } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
+import MathText from '@/components/MathText';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import ProgressBar from '@/components/ui/ProgressBar';
@@ -157,7 +158,9 @@ export default function ActivityGame({
 
                         return (
                             <li key={item.index} className="flex items-start justify-between gap-3 text-sm">
-                                <span className="font-medium text-ink">{item.prompt}</span>
+                                <span className="font-medium text-ink">
+                                    <MathText text={item.prompt} display="inline" />
+                                </span>
                                 <span className={cn('shrink-0 font-bold', correct ? 'text-primary-dark' : 'text-red-700')}>
                                     {correct ? <Check aria-hidden="true" size={14} /> : <X aria-hidden="true" size={14} />}{' '}
                                     {given ?? 'no answer'}
@@ -227,7 +230,9 @@ export default function ActivityGame({
                 <p className="text-sm font-semibold uppercase tracking-wide text-muted">
                     {isBoolean ? 'True or false?' : isChoice ? 'Choose the answer' : 'Solve'}
                 </p>
-                <p className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">{round.prompt}</p>
+                <p className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                    <MathText text={round.prompt} display="auto" />
+                </p>
 
                 <div className={cn('mt-6 grid gap-3', gridClass)}>
                     {shuffledOptions.map((option) => {
@@ -253,7 +258,7 @@ export default function ActivityGame({
                                         {value === 'True' ? <Check size={20} /> : <X size={20} />}
                                     </span>
                                 )}
-                                {value}
+                                <MathText text={value} display="inline" />
                             </button>
                         );
                     })}

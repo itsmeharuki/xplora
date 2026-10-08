@@ -26,7 +26,11 @@ class UserController extends Controller
         $users = User::query()
             ->withCount('topicProgress')
             ->with('sections:id,grade_level,name')
-            ->when($request->query('search'), fn ($query, $search) => $query->where('username', 'like', '%'.$search.'%'))
+            ->when($request->query('search'), fn ($query, $search) => $query->where(fn ($where) => $where
+                ->where('username', 'like', '%'.$search.'%')
+                ->orWhere('display_name', 'like', '%'.$search.'%')
+                ->orWhere('email', 'like', '%'.$search.'%')
+                ->orWhere('role', 'like', '%'.$search.'%')))
             ->orderBy('username')
             ->paginate(25)
             ->withQueryString();
@@ -52,6 +56,7 @@ class UserController extends Controller
                 'value' => $role->value,
                 'label' => $role->label(),
             ]),
+            'filters' => ['search' => trim((string) $request->query('search', ''))],
             'sections' => Section::orderBy('grade_level')->orderBy('name')->get()
                 ->map(fn (Section $section) => [
                     'id' => $section->id,

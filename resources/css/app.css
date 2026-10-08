@@ -8,6 +8,10 @@
     --font-sans: 'Fredoka', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 
+    /* Equations and expressions get textbook-style serif type so math
+       reads as math, not as more prose to skim past. */
+    --font-math: Cambria, 'STIX Two Math', 'Times New Roman', Georgia, serif;
+
     --color-primary: #2fbf71;
     --color-primary-dark: #146b45;
     --color-primary-light: #ddf7e8;
