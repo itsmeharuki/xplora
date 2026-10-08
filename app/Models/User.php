@@ -7,11 +7,12 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['username', 'email', 'password', 'role', 'display_name', 'avatar', 'grade_level', 'section'])]
+#[Fillable(['username', 'email', 'password', 'role', 'display_name', 'avatar', 'grade_level', 'section', 'id_number'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -42,6 +43,13 @@ class User extends Authenticatable
         return $this->hasMany(TopicProgress::class);
     }
 
+    /** Sections this teacher is assigned to handle. */
+    public function sections(): BelongsToMany
+    {
+        return $this->belongsToMany(Section::class, 'teacher_sections', 'teacher_id', 'section_id')
+            ->withTimestamps();
+    }
+
     public function isContentAdmin(): bool
     {
         return $this->role->canManageContent();
@@ -50,6 +58,28 @@ class User extends Authenticatable
     public function isSystemAdmin(): bool
     {
         return $this->role->canManageSystem();
+    }
+
+    public function isTeacher(): bool
+    {
+        return $this->role->isTeacher();
+    }
+
+    /**
+     * Only enrolled students take the quizzes. Administrators author and
+     * review content, teachers review their classes, and neither of them
+     * sits the tests themselves. Kept as an explicit rule so the intent is
+     * obvious at every call site instead of being spread across policies.
+     */
+    public function canTakeQuizzes(): bool
+    {
+        return $this->role === Role::Student;
+    }
+
+    /** Section names this teacher handles, used to scope their student list. */
+    public function sectionNames(): array
+    {
+        return $this->sections()->pluck('name')->all();
     }
 
     public function displayName(): string

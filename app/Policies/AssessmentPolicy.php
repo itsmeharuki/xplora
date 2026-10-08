@@ -14,6 +14,11 @@ class AssessmentPolicy
 
     public function attempt(User $user, Assessment $assessment): bool
     {
+        // Administrators build assessments; only students take them.
+        if (! $user->canTakeQuizzes()) {
+            return false;
+        }
+
         if (! $assessment->isPublished()) {
             return false;
         }

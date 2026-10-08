@@ -45,6 +45,13 @@
         @apply outline-2 outline-offset-2 outline-primary-dark;
     }
 
+    /* Browsers default a fieldset to `min-width: min-content`, which stops
+       it from ever shrinking and pushes the whole page wider than the
+       viewport. Reset it so responsive layouts can actually collapse. */
+    fieldset {
+        min-width: 0;
+    }
+
     @media (prefers-reduced-motion: reduce) {
         *,
         *::before,

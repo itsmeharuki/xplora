@@ -41,6 +41,7 @@ class HandleInertiaRequests extends Middleware
                     'role_label' => $user->role->label(),
                     'can_manage_content' => $user->isContentAdmin(),
                     'can_manage_system' => $user->isSystemAdmin(),
+                    'can_take_quizzes' => $user->canTakeQuizzes(),
                 ] : null,
             ],
             'flash' => [

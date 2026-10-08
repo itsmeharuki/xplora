@@ -6,6 +6,7 @@ use App\Models\AssessmentAttempt;
 use App\Models\EvaluationAttempt;
 use App\Models\Term;
 use App\Models\TopicProgress;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,10 +16,16 @@ class DashboardController extends Controller
     /**
      * The dashboard answers: where am I, what did I finish,
      * what should I do next, which topics need review.
+     *
+     * Teachers do not study, so they are routed to their own dashboard.
      */
-    public function show(Request $request): Response
+    public function show(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
+
+        if ($user?->isTeacher()) {
+            return redirect()->route('teacher.dashboard');
+        }
 
         $terms = Term::query()
             ->published()

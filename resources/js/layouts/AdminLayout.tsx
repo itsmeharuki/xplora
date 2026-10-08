@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     CalendarBlank,
+    ChartBar,
     ClipboardText,
     Compass,
     GearSix,
@@ -17,6 +18,7 @@ const links: NavItem[] = [
     { href: '/admin/terms', label: 'Terms', icon: CalendarBlank },
     { href: '/admin/topics', label: 'Topics', icon: Notebook },
     { href: '/admin/assessments', label: 'Assessments', icon: ClipboardText },
+    { href: '/admin/students', label: 'Students', icon: ChartBar },
 ];
 
 export default function AdminLayout({ children, title }: { children: ReactNode; title?: string }) {

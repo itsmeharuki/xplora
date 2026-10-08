@@ -51,13 +51,15 @@ class ProfileSettingsTest extends TestCase
     public function test_profile_details_can_be_updated(): void
     {
         $user = $this->makeUser(Role::Student);
+        $user->update(['section' => 'Amarillo', 'grade_level' => 'Grade 10']);
         $this->actingAs($user);
 
         $this->patch('/profile', [
             'display_name' => 'Joshua Cruz',
             'email' => 'joshua@xplora.test',
             'grade_level' => '10',
-            'section' => 'Amarillo',
+            // Attempted self-transfer into a different class.
+            'section' => 'Mabini',
         ])->assertRedirect();
 
         $user->refresh();
@@ -65,6 +67,8 @@ class ProfileSettingsTest extends TestCase
         $this->assertSame('Joshua Cruz', $user->display_name);
         $this->assertSame('joshua@xplora.test', $user->email);
         $this->assertSame('10', $user->grade_level);
+        // Sections are administrator-managed: a profile update must never
+        // move a student into another teacher's class.
         $this->assertSame('Amarillo', $user->section);
     }
 
@@ -175,11 +179,16 @@ class ProfileSettingsTest extends TestCase
 
     public function test_registering_with_an_email_persists_it(): void
     {
+        $section = \App\Models\Section::create(['grade_level' => 'Grade 10', 'name' => 'Amarillo']);
+
         $this->post('/register', [
             'username' => 'emailee',
             'email' => 'emailee@xplora.test',
             'password' => 'secret-password',
             'password_confirmation' => 'secret-password',
+            'id_number' => '2026-0005',
+            'grade_level' => $section->grade_level,
+            'section' => $section->name,
         ])->assertRedirect('/dashboard');
 
         $user = User::where('username', 'emailee')->first();

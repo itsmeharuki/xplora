@@ -45,7 +45,6 @@ export default function Profile({
         display_name: profile.display_name ?? '',
         email: profile.email ?? '',
         grade_level: profile.grade_level ?? '',
-        section: profile.section ?? '',
     });
 
     const usernameForm = useForm({
@@ -178,13 +177,21 @@ export default function Profile({
                                 onChange={(event) => profileForm.setData('grade_level', event.target.value)}
                                 error={profileForm.errors.grade_level}
                             />
-                            <Input
-                                label="Section"
-                                name="section"
-                                value={profileForm.data.section}
-                                onChange={(event) => profileForm.setData('section', event.target.value)}
-                                error={profileForm.errors.section}
-                            />
+                            <div>
+                                <span className="mb-1.5 block text-sm font-semibold text-ink">
+                                    Section
+                                </span>
+                                <div
+                                    aria-live="polite"
+                                    className="flex min-h-11 items-center rounded-2xl border border-line bg-canvas px-4 text-sm font-semibold text-ink"
+                                >
+                                    {profile.section || 'Not assigned yet'}
+                                </div>
+                                <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                                    Sections are assigned by your administrator — ask them if this needs
+                                    changing.
+                                </p>
+                            </div>
                         </div>
                         <Button type="submit" loading={profileForm.processing}>
                             Save profile

@@ -28,7 +28,8 @@ class UpdateProfileRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore($this->user()->id),
             ],
             'grade_level' => ['nullable', 'string', 'max:30'],
-            'section' => ['nullable', 'string', 'max:30'],
+            // Deliberately absent: a section decides which teacher can see a
+            // student, so only an administrator may change it.
         ];
     }
 

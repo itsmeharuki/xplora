@@ -38,7 +38,7 @@ export default function Terms({ terms }: { terms: TermRow[] }) {
 
     return (
         <AdminLayout title="Terms">
-            <div className="grid gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <div className="lg:col-span-2">
                     <Card>
                         <CardTitle>Academic terms</CardTitle>

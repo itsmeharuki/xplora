@@ -7,6 +7,8 @@ use App\Http\Controllers\Admin\DiscoveryController as AdminDiscoveryController;
 use App\Http\Controllers\Admin\EvaluationController as AdminEvaluationController;
 use App\Http\Controllers\Admin\LessonController as AdminLessonController;
 use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
+use App\Http\Controllers\Admin\SectionController as AdminSectionController;
+use App\Http\Controllers\Admin\StudentProgressController as AdminStudentProgressController;
 use App\Http\Controllers\Admin\TermController as AdminTermController;
 use App\Http\Controllers\Admin\TopicController as AdminTopicController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -21,6 +23,7 @@ use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\RegisteredUserController;
 use App\Http\Controllers\ResultController;
 use App\Http\Controllers\TermController;
+use App\Http\Controllers\Teacher\DashboardController as TeacherDashboardController;
 use App\Http\Controllers\TopicController;
 use App\Http\Controllers\TopicNoteController;
 use App\Http\Controllers\AboutController;
@@ -120,6 +123,16 @@ Route::middleware('auth')->group(function () {
 
 /*
 |--------------------------------------------------------------------------
+| Teaching
+|--------------------------------------------------------------------------
+*/
+
+Route::prefix('teacher')->name('teacher.')->middleware('auth')->group(function () {
+    Route::get('/', [TeacherDashboardController::class, 'show'])->name('dashboard');
+});
+
+/*
+|--------------------------------------------------------------------------
 | Administration
 |--------------------------------------------------------------------------
 */
@@ -144,10 +157,16 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::put('/questions/{question}', [AdminQuestionController::class, 'update'])->name('questions.update');
     Route::delete('/questions/{question}', [AdminQuestionController::class, 'destroy'])->name('questions.destroy');
 
+    Route::get('/students', [AdminStudentProgressController::class, 'index'])->name('students.index');
+    Route::get('/students/{student}', [AdminStudentProgressController::class, 'show'])->name('students.show');
+
     Route::get('/assessments', [AdminAssessmentController::class, 'index'])->name('assessments.index');
     Route::post('/terms/{term}/assessments', [AdminAssessmentController::class, 'store'])->name('assessments.store');
     Route::put('/assessments/{assessment}', [AdminAssessmentController::class, 'update'])->name('assessments.update');
 
     Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
+    Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
     Route::patch('/users/{userId}/role', [AdminUserController::class, 'updateRole'])->name('users.role');
+    Route::patch('/users/{userId}/sections', [AdminUserController::class, 'updateSections'])->name('users.sections');
+    Route::post('/sections', [AdminSectionController::class, 'store'])->name('sections.store');
 });

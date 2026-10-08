@@ -157,7 +157,9 @@ export default function TopicEditor({
                 <Badge tone="gray">{questions.length} questions</Badge>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-2">
+            {/* grid-cols-1 keeps the track max-content-proof below lg — an
+                implicit auto track would grow to fit the widest card. */}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <Card>
                     <CardTitle>Topic details</CardTitle>
                     <form

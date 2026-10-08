@@ -9,6 +9,8 @@ export interface AuthUser {
     role_label: string;
     can_manage_content: boolean;
     can_manage_system: boolean;
+    /** False for administrators: they write and check content, never take it. */
+    can_take_quizzes: boolean;
 }
 
 export interface SharedProps {

@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Enums\Role;
+use App\Http\Controllers\Controller;
+use App\Models\AssessmentAttempt;
+use App\Models\EvaluationAttempt;
+use App\Models\Term;
+use App\Models\Topic;
+use App\Models\TopicProgress;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * The teacher's side of the classroom: an overview of every student and a
+ * detail view of their progress and submitted work so it can be checked.
+ * Administrators only ever read this data — they never contribute attempts
+ * themselves (see User::canTakeQuizzes()).
+ */
+class StudentProgressController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $this->authorize('manage-content');
+
+        $students = User::query()
+            ->where('role', Role::Student->value)
+            ->orderBy('username')
+            ->get();
+
+        $ids = $students->pluck('id');
+        $publishedTopics = Topic::published()->count();
+
+        $progress = $this->aggregate(
+            TopicProgress::whereIn('user_id', $ids)
+                // "rows" is a reserved word in MySQL 8, so avoid it as an alias.
+                ->selectRaw('user_id, count(completed_at) as completed, max(last_activity_at) as seen')
+                ->groupBy('user_id')
+                ->get()
+        );
+
+        $evaluations = $this->aggregate(
+            EvaluationAttempt::whereIn('user_id', $ids)
+                ->selectRaw('user_id, count(*) as total, avg(percentage) as average, max(submitted_at) as last')
+                ->groupBy('user_id')
+                ->get()
+        );
+
+        $assessments = $this->aggregate(
+            AssessmentAttempt::whereIn('user_id', $ids)
+                ->selectRaw('user_id, count(*) as total, avg(percentage) as average, max(submitted_at) as last')
+                ->groupBy('user_id')
+                ->get()
+        );
+
+        $rows = $students->map(function (User $student) use ($progress, $evaluations, $assessments, $publishedTopics) {
+            $stats = $progress->get($student->id);
+            $eval = $evaluations->get($student->id);
+            $assessment = $assessments->get($student->id);
+
+            $completed = (int) ($stats->completed ?? 0);
+
+            return [
+                'id' => $student->id,
+                'name' => $student->displayName(),
+                'username' => $student->username,
+                'avatar' => $student->avatar,
+                'grade_level' => $student->grade_level,
+                'section' => $student->section,
+                'completed_topics' => $completed,
+                'topics_total' => $publishedTopics,
+                'percentage' => $publishedTopics > 0
+                    ? (int) round(($completed / $publishedTopics) * 100)
+                    : 0,
+                'evaluations_taken' => (int) ($eval->total ?? 0),
+                'evaluations_average' => $eval?->average !== null ? (int) round((float) $eval->average) : null,
+                'assessments_taken' => (int) ($assessment->total ?? 0),
+                'assessments_average' => $assessment?->average !== null ? (int) round((float) $assessment->average) : null,
+                'last_active_at' => $this->latest(
+                    [$stats->seen ?? null, $eval->last ?? null, $assessment->last ?? null]
+                ),
+            ];
+        })->values();
+
+        return Inertia::render('Admin/Students', [
+            'students' => $rows,
+            'topics_total' => $publishedTopics,
+        ]);
+    }
+
+    public function show(Request $request, User $student): Response
+    {
+        // Administrators see every student; a teacher only the sections
+        // an administrator assigned to them (UserPolicy::viewStudent).
+        $this->authorize('viewStudent', $student);
+        abort_unless($student->role->value === Role::Student->value, 404);
+
+        $terms = Term::query()
+            ->published()
+            ->with([
+                'topics' => fn ($query) => $query->published()->orderBy('order'),
+            ])
+            ->orderBy('order')
+            ->get();
+
+        $progress = TopicProgress::with('topic:id,title,order,term_id')
+            ->where('user_id', $student->id)
+            ->get()
+            ->keyBy('topic_id');
+
+        $termRows = $terms->map(function (Term $term) use ($progress) {
+            $topics = $term->topics->map(function (Topic $topic) use ($progress) {
+                $row = $progress->get($topic->id);
+
+                return [
+                    'title' => $topic->title,
+                    'started' => $row !== null,
+                    'completed' => $row?->isCompleted() ?? false,
+                    'attempts' => (int) ($row?->attempts_count ?? 0),
+                    'best_score' => (int) ($row?->best_score ?? 0),
+                ];
+            })->values();
+
+            $completed = $topics->filter(fn ($topic) => $topic['completed'])->count();
+
+            return [
+                'name' => $term->name,
+                'completed' => $completed,
+                'total' => $topics->count(),
+                'percentage' => $topics->count() > 0
+                    ? (int) round(($completed / $topics->count()) * 100)
+                    : 0,
+                'topics' => $topics,
+            ];
+        })->values();
+
+        $evaluationAttempts = EvaluationAttempt::with('topic:id,title,slug,term_id')
+            ->where('user_id', $student->id)
+            ->latest('submitted_at')
+            ->limit(20)
+            ->get()
+            ->map(fn (EvaluationAttempt $attempt) => [
+                'id' => $attempt->id,
+                'title' => $attempt->topic?->title ?: 'Evaluation',
+                'percentage' => $attempt->percentage,
+                'passed' => $attempt->passed,
+                'submitted_at' => $attempt->submitted_at?->toISOString(),
+                'url' => "/results/evaluations/{$attempt->id}",
+            ]);
+
+        $assessmentAttempts = AssessmentAttempt::with('term:id,name,slug')
+            ->where('user_id', $student->id)
+            ->latest('submitted_at')
+            ->limit(20)
+            ->get()
+            ->map(fn (AssessmentAttempt $attempt) => [
+                'id' => $attempt->id,
+                'title' => ($attempt->term?->name ?: 'Term').' assessment',
+                'percentage' => $attempt->percentage,
+                'passed' => $attempt->passed,
+                'submitted_at' => $attempt->submitted_at?->toISOString(),
+                'url' => "/results/assessments/{$attempt->id}",
+            ]);
+
+        $completed = $termRows->sum('completed');
+        $attemptPercentages = $evaluationAttempts->pluck('percentage')
+            ->concat($assessmentAttempts->pluck('percentage'));
+
+        return Inertia::render('Admin/StudentProgress', [
+            // The teacher build of this page swaps in the teacher shell.
+            'viewer' => $request->user()?->isTeacher() ? 'teacher' : 'admin',
+            'student' => [
+                'id' => $student->id,
+                'name' => $student->displayName(),
+                'username' => $student->username,
+                'avatar' => $student->avatar,
+                'grade_level' => $student->grade_level,
+                'section' => $student->section,
+            ],
+            'terms' => $termRows,
+            'evaluationAttempts' => $evaluationAttempts->values(),
+            'assessmentAttempts' => $assessmentAttempts->values(),
+            'summary' => [
+                'completed_topics' => (int) $completed,
+                'topics_total' => $termRows->sum('total'),
+                'evaluations_taken' => $evaluationAttempts->count(),
+                'assessments_taken' => $assessmentAttempts->count(),
+                'average_score' => $attemptPercentages->count() > 0
+                    ? (int) round((float) $attemptPercentages->avg())
+                    : null,
+            ],
+        ]);
+    }
+
+    /**
+     * Index an aggregate query result by user_id.
+     *
+     * @param  \Illuminate\Support\Collection<int, object>  $rows
+     * @return \Illuminate\Support\Collection<int, object>
+     */
+    private function aggregate($rows)
+    {
+        $keyed = collect();
+
+        foreach ($rows as $row) {
+            $keyed->put((int) $row->user_id, $row);
+        }
+
+        return $keyed;
+    }
+
+    /**
+     * @param  array<int, string|null>  $values
+     */
+    private function latest(array $values): ?string
+    {
+        $timestamps = array_filter($values, fn ($value) => $value !== null);
+
+        if ($timestamps === []) {
+            return null;
+        }
+
+        $max = max(array_map(fn ($value) => (string) $value, $timestamps));
+
+        return $max === '' ? null : $max;
+    }
+}

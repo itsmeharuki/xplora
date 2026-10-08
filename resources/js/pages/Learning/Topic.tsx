@@ -1,5 +1,5 @@
 import { CaretLeft, CaretRight, Check, Circle, Trophy } from '@phosphor-icons/react';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -10,7 +10,7 @@ import ActivityGame from '@/components/games/ActivityGame';
 import TopicNotebook from '@/components/notes/TopicNotebook';
 import StudentLayout from '@/layouts/StudentLayout';
 import { cn, formatDuration } from '@/lib/utils';
-import type { GameRound, TopicProgressState } from '@/types';
+import type { GameRound, SharedProps, TopicProgressState } from '@/types';
 
 type Stage = 'intro' | 'lesson' | 'video' | 'practice' | 'notes' | 'done';
 
@@ -70,11 +70,14 @@ const stageOrder: Stage[] = ['intro', 'lesson', 'video', 'practice', 'notes', 'd
 export default function Topic({ term, topic, lesson, evaluation, activity, progress, note, navigation }: TopicProps) {
     const baseUrl = `/learn/${term.slug}/${topic.slug}`;
     const hasVideo = (lesson?.videos.length ?? 0) > 0;
+    // Administrators read the material but never sit the evaluation or the game.
+    const canTake = usePage<SharedProps>().props.auth.user?.can_take_quizzes ?? true;
+    const afterLesson: Stage = canTake ? 'practice' : 'notes';
 
     const initialStage: Stage = !progress.started
         ? 'intro'
         : progress.lesson_viewed
-          ? 'practice'
+          ? afterLesson
           : 'lesson';
 
     const [stage, setStage] = useState<Stage>(initialStage);
@@ -110,7 +113,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                         started: true,
                         lesson_viewed: true,
                     }));
-                    setStage(hasVideo ? 'video' : 'practice');
+                    setStage(hasVideo ? 'video' : afterLesson);
                 },
                 onError: () => undefined,
             },
@@ -120,14 +123,15 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
     const visibleStages = stageOrder.filter((item) => {
         if (item === 'video') return hasVideo;
         if (item === 'done') return false;
+        if (item === 'practice') return canTake;
         return true;
     });
 
     const stageIndex = Math.max(0, visibleStages.indexOf(stage));
     const completionSteps = [
         { label: 'Lesson read', done: localProgress.lesson_viewed },
-        { label: 'Evaluation done', done: localProgress.evaluation_completed },
-        ...(activity ? [{ label: 'Mini-game done', done: gameCompleted }] : []),
+        ...(canTake ? [{ label: 'Evaluation done', done: localProgress.evaluation_completed }] : []),
+        ...(activity && canTake ? [{ label: 'Mini-game done', done: gameCompleted }] : []),
     ];
     const completionPercent =
         completionSteps.length > 0
@@ -335,7 +339,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                             </ul>
                         </Card>
 
-                        {evaluation && (
+                        {evaluation && canTake && (
                             <Card>
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                     <div>
@@ -359,7 +363,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                             </Card>
                         )}
 
-                        {activity && (
+                        {activity && canTake && (
                             <ActivityGame
                                 key={activity.id}
                                 activity={{
@@ -405,11 +409,13 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                         You finished {topic.title}. Review anytime from your progress page.
                                     </p>
                                     <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                                        <Link href={`${baseUrl}/evaluation`} className="w-full sm:w-auto">
-                                            <Button variant="secondary" className="w-full sm:w-auto">
-                                                Practice again
-                                            </Button>
-                                        </Link>
+                                        {canTake && (
+                                            <Link href={`${baseUrl}/evaluation`} className="w-full sm:w-auto">
+                                                <Button variant="secondary" className="w-full sm:w-auto">
+                                                    Practice again
+                                                </Button>
+                                            </Link>
+                                        )}
                                         {navigation.next ? (
                                             <Link href={`/learn/${term.slug}/${navigation.next.slug}`} className="w-full sm:w-auto">
                                                 <Button className="w-full sm:w-auto">

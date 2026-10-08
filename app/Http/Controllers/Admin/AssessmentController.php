@@ -54,15 +54,22 @@ class AssessmentController extends Controller
             'passing_score' => ['required', 'integer', 'min:0', 'max:100'],
         ]);
 
-        $assessment = Assessment::create([
-            'term_id' => $term->id,
-            'title' => $validated['title'],
-            'instructions' => 'Answer every question. Your score is calculated automatically.',
-            'passing_score' => $validated['passing_score'],
-            'status' => ContentStatus::Draft->value,
-        ]);
+        // The question build can throw when a term has no published
+        // questions. Creating the assessment first would then leave an
+        // orphaned draft behind, so both happen in one transaction.
+        $assessment = DB::transaction(function () use ($term, $validated) {
+            $assessment = Assessment::create([
+                'term_id' => $term->id,
+                'title' => $validated['title'],
+                'instructions' => 'Answer every question. Your score is calculated automatically.',
+                'passing_score' => $validated['passing_score'],
+                'status' => ContentStatus::Draft->value,
+            ]);
 
-        $this->buildQuestions($term, $assessment);
+            $this->buildQuestions($term, $assessment);
+
+            return $assessment;
+        });
 
         $audit->handle($request->user(), 'assessment.created', 'assessment', $assessment->id, ['term' => $term->name]);
 

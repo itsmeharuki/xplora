@@ -14,6 +14,11 @@ class EvaluationPolicy
 
     public function attempt(User $user, Evaluation $evaluation): bool
     {
+        // Administrators write and review evaluations; only students take them.
+        if (! $user->canTakeQuizzes()) {
+            return false;
+        }
+
         return $evaluation->isPublished()
             && $evaluation->topic !== null
             && $evaluation->topic->isPublished();

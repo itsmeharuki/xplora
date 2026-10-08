@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\ContentStatus;
 use App\Enums\QuestionType;
 use App\Enums\Role;
+use App\Models\Section;
 use App\Models\Term;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -22,6 +23,14 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Class sections have to exist before anyone can register or be
+        // assigned to one, so they are created first.
+        $sections = collect([
+            ['grade_level' => 'Grade 10', 'name' => 'Amarillo'],
+            ['grade_level' => 'Grade 10', 'name' => 'Mabini'],
+            ['grade_level' => 'Grade 11', 'name' => 'Rizal'],
+        ])->map(fn (array $section) => Section::firstOrCreate(['name' => $section['name']], $section));
+
         $admin = User::firstOrCreate(
             ['username' => 'admin'],
             [
@@ -57,6 +66,27 @@ class DatabaseSeeder extends Seeder
         User::where('username', 'admin')->update(['email' => 'admin@xplora.test']);
         User::where('username', 'content')->update(['email' => 'content@xplora.test']);
         User::where('username', 'student')->update(['email' => 'student@xplora.test']);
+
+        // Existing demo students pick up a class section so teacher scoping
+        // has something to work with on an already-seeded install.
+        User::where('username', 'student')
+            ->whereNull('section')
+            ->update(['section' => 'Amarillo', 'id_number' => '2026-0001']);
+
+        // A demo teacher holding two of the three sections.
+        $teacher = User::firstOrCreate(
+            ['username' => 'teacher'],
+            [
+                'email' => 'teacher@xplora.test',
+                'password' => Hash::make('password'),
+                'role' => Role::Teacher,
+                'display_name' => 'Demo Teacher',
+            ],
+        );
+
+        $teacher->sections()->sync(
+            $sections->filter(fn (Section $section) => $section->name !== 'Rizal')->pluck('id')->all()
+        );
 
         if (! $student->wasRecentlyCreated) {
             // Existing demo student: content seeding below is idempotent.

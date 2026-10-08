@@ -1,10 +1,11 @@
 import { CaretRight, Check } from '@phosphor-icons/react';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import Badge from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { EmptyState } from '@/components/ui/States';
 import StudentLayout from '@/layouts/StudentLayout';
+import type { SharedProps } from '@/types';
 
 interface TopicRow {
     id: number;
@@ -35,6 +36,7 @@ export default function Topics({
         last_result: { percentage: number; passed: boolean; submitted_at: string } | null;
     } | null;
 }) {
+    const canTake = usePage<SharedProps>().props.auth.user?.can_take_quizzes ?? true;
     const completed = topics.filter((topic) => topic.completed).length;
     const percentage = topics.length > 0 ? Math.round((completed / topics.length) * 100) : 0;
 
@@ -113,7 +115,7 @@ export default function Topics({
                 </ol>
             )}
 
-            {assessment && (
+            {assessment && canTake && (
                 <div className="mt-8">
                     <Card className="border-accent/50 bg-accent/10">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -97,6 +97,7 @@ export default function Dashboard({
     assessments: AssessmentCard[];
 }) {
     const user = usePage<SharedProps>().props.auth.user;
+    const canTake = user?.can_take_quizzes ?? true;
 
     const topicsCompleted = terms.reduce((sum, term) => sum + term.completed, 0);
     const topicsTotal = terms.reduce((sum, term) => sum + term.total, 0);
@@ -455,11 +456,28 @@ export default function Dashboard({
                         </Card>
                     </section>
 
-                    {/* Term assessments */}
+                    {/* Term assessments — administrators check work instead of taking it */}
                     <section aria-labelledby="assessments-heading">
                         <Card className="h-full">
-                            <CardTitle id="assessments-heading">Term assessments</CardTitle>
-                            {assessments.length === 0 ? (
+                            <CardTitle id="assessments-heading">
+                                {canTake ? 'Term assessments' : 'Checking students'}
+                            </CardTitle>
+                            {!canTake ? (
+                                <EmptyState
+                                    icon={ClipboardText}
+                                    title="Not for administrator accounts"
+                                    description="Assessments, evaluations and mini-games are for students. Review their submissions from the Students area instead."
+                                    className="mt-3 py-8"
+                                    action={
+                                        <Link
+                                            href="/admin/students"
+                                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-primary-dark px-6 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-primary-dark/90"
+                                        >
+                                            Review student progress
+                                        </Link>
+                                    }
+                                />
+                            ) : assessments.length === 0 ? (
                                 <EmptyState
                                     icon={ClipboardText}
                                     title="No assessments yet"

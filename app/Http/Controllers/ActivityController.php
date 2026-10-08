@@ -19,6 +19,14 @@ class ActivityController extends Controller
     {
         abort_unless($topic->term_id === $term->id, 404);
 
+        // Administrators assign activities; they do not play them. Returning
+        // JSON keeps the in-place game from retrying the rejected request.
+        if ($request->user()?->canTakeQuizzes() === false) {
+            return response()->json([
+                'message' => 'Administrators do not submit activities. Students do.',
+            ], 403);
+        }
+
         $activity = $topic->publishedActivity();
 
         abort_unless($activity !== null, 404);

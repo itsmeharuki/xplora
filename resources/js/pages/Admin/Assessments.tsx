@@ -31,7 +31,7 @@ export default function Assessments({ terms }: { terms: TermGroup[] }) {
                 An assessment pulls published questions from each topic in the term. Rebuild it whenever topics change.
             </p>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {terms.map((term) => (
                     <Card key={term.id}>
                         <div className="flex items-center justify-between gap-3">

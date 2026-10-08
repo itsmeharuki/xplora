@@ -14,8 +14,10 @@ import QuestionRenderer, { type AnswerValue } from './QuestionRenderer';
  * One-question-at-a-time runner shared by topic evaluations and term
  * assessments. Only answers leave the browser; the server grades them.
  *
- * A built-in scratchpad lets students work out answers with a pen without
- * leaving the question — nothing is drawn on the submitted answer itself.
+ * The layout is split down the middle on wide screens: the question sits on
+ * the left and a notes/drawing panel stays pinned on the right, so students
+ * can work out a solution without losing sight of what they are answering.
+ * Nothing drawn on the panel is submitted.
  */
 export default function QuestionRunner({
     questions,
@@ -40,7 +42,7 @@ export default function QuestionRunner({
     const [confirming, setConfirming] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [scratchOpen, setScratchOpen] = useState(false);
+    const [scratchOpen, setScratchOpen] = useState(true);
     const [scratch, setScratch] = useState<Record<string, string>>({});
     // One token per page visit: a network retry replays the same attempt
     // instead of creating a duplicate result.
@@ -151,48 +153,52 @@ export default function QuestionRunner({
                 })}
             </div>
 
-            <Card key={question.id} className="page-enter">
-                <div className="mb-3 flex items-center justify-end">
-                    <button
-                        type="button"
-                        onClick={() => setScratchOpen((value) => !value)}
-                        aria-pressed={scratchOpen}
-                        className={cn(
-                            'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition',
-                            scratchOpen
-                                ? 'border-primary bg-primary-light text-primary-dark'
-                                : 'border-line bg-white text-muted hover:border-primary/50',
-                        )}
-                    >
-                        {scratchOpen ? <X size={14} weight="bold" /> : <PencilSimple size={14} weight="bold" />}
-                        {scratchOpen ? 'Hide scratchpad' : 'Scratchpad'}
-                    </button>
-                </div>
-
-                <QuestionRenderer
-                    question={question}
-                    value={(answers[String(question.id)] as AnswerValue) ?? null}
-                    onChange={(value) => setAnswer(question.id, value)}
-                />
-            </Card>
-
-            {scratchOpen && (
-                <Card className="page-enter">
-                    <div className="mb-3">
-                        <CardTitle>Scratchpad</CardTitle>
-                        <p className="mt-0.5 text-sm text-muted">Draw your working out — only your answer is submitted.</p>
+            <div className={cn('grid gap-4 lg:items-start', scratchOpen && 'lg:grid-cols-2')}>
+                <Card key={question.id} className="page-enter">
+                    <div className="mb-3 flex items-center justify-end">
+                        <button
+                            type="button"
+                            onClick={() => setScratchOpen((value) => !value)}
+                            aria-pressed={scratchOpen}
+                            className={cn(
+                                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition',
+                                scratchOpen
+                                    ? 'border-primary bg-primary-light text-primary-dark'
+                                    : 'border-line bg-white text-muted hover:border-primary/50',
+                            )}
+                        >
+                            {scratchOpen ? <X size={14} weight="bold" /> : <PencilSimple size={14} weight="bold" />}
+                            {scratchOpen ? 'Hide notes' : 'Notes'}
+                        </button>
                     </div>
-                    <DrawingPad
-                        key={question.id}
-                        value={scratch[String(question.id)] ?? null}
-                        onChange={(url) =>
-                            setScratch((current) => ({ ...current, [String(question.id)]: url }))
-                        }
-                        height={280}
-                        ariaLabel="Scratchpad drawing area"
+
+                    <QuestionRenderer
+                        question={question}
+                        value={(answers[String(question.id)] as AnswerValue) ?? null}
+                        onChange={(value) => setAnswer(question.id, value)}
                     />
                 </Card>
-            )}
+
+                {scratchOpen && (
+                    <Card className="page-enter lg:sticky lg:top-6">
+                        <div className="mb-3">
+                            <CardTitle>Notes &amp; solutions</CardTitle>
+                            <p className="mt-0.5 text-sm text-muted">
+                                Work it out here — only your answer to the question is submitted.
+                            </p>
+                        </div>
+                        <DrawingPad
+                            key={question.id}
+                            value={scratch[String(question.id)] ?? null}
+                            onChange={(url) =>
+                                setScratch((current) => ({ ...current, [String(question.id)]: url }))
+                            }
+                            height={360}
+                            ariaLabel="Notes and working-out drawing area"
+                        />
+                    </Card>
+                )}
+            </div>
 
             {error && (
                 <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">

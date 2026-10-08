@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Enums\Role;
+use App\Models\Section;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -27,6 +28,23 @@ class RegisterRequest extends FormRequest
             'email' => ['nullable', 'string', 'email', 'max:190', 'unique:users,email'],
             'password' => ['required', 'string', 'confirmed', Password::min(8)],
             'display_name' => ['nullable', 'string', 'max:100'],
+            // School details: every student belongs to exactly one class section.
+            'id_number' => ['required', 'string', 'max:30', 'unique:users,id_number'],
+            'grade_level' => ['required', 'string', 'max:30', 'exists:sections,grade_level'],
+            'section' => [
+                'required',
+                'string',
+                'max:30',
+                'exists:sections,name',
+                // The chosen section has to belong to the chosen grade level.
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $section = is_string($value) ? Section::where('name', $value)->first() : null;
+
+                    if ($section !== null && $section->grade_level !== $this->input('grade_level')) {
+                        $fail('That section does not belong to the selected grade level.');
+                    }
+                },
+            ],
         ];
     }
 
@@ -43,6 +61,9 @@ class RegisterRequest extends FormRequest
             'display_name' => $this->input('display_name') ?: null,
             'password' => Hash::make($this->string('password')->toString()),
             'role' => Role::Student,
+            'id_number' => $this->string('id_number')->toString(),
+            'grade_level' => $this->string('grade_level')->toString(),
+            'section' => $this->string('section')->toString(),
         ]);
 
         Auth::login($user);
