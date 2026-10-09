@@ -133,6 +133,8 @@ class StudentProgressController extends Controller
         $this->authorize('viewStudent', $student);
         abort_unless($student->role->value === Role::Student->value, 404);
 
+        $search = trim((string) $request->query('search', ''));
+
         $terms = Term::query()
             ->published()
             ->with([
@@ -175,7 +177,6 @@ class StudentProgressController extends Controller
         $evaluationAttempts = EvaluationAttempt::with('topic:id,title,slug,term_id')
             ->where('user_id', $student->id)
             ->latest('submitted_at')
-            ->limit(20)
             ->get()
             ->map(fn (EvaluationAttempt $attempt) => [
                 'id' => $attempt->id,
@@ -189,7 +190,6 @@ class StudentProgressController extends Controller
         $assessmentAttempts = AssessmentAttempt::with('term:id,name,slug')
             ->where('user_id', $student->id)
             ->latest('submitted_at')
-            ->limit(20)
             ->get()
             ->map(fn (AssessmentAttempt $attempt) => [
                 'id' => $attempt->id,
@@ -199,6 +199,26 @@ class StudentProgressController extends Controller
                 'submitted_at' => $attempt->submitted_at?->toISOString(),
                 'url' => "/results/assessments/{$attempt->id}",
             ]);
+
+        // Search narrows every list below; the summary cards keep full totals
+        // so paging or filtering never fakes the numbers.
+        $matches = fn (string $haystack) => mb_stripos($haystack, $search) !== false;
+
+        $filteredTerms = $search === ''
+            ? $termRows
+            : $termRows->filter(fn (array $row) => $matches($row['name']))->values();
+
+        $filteredEvaluations = $search === ''
+            ? $evaluationAttempts
+            : $evaluationAttempts->filter(fn (array $row) => $matches($row['title']))->values();
+
+        $filteredAssessments = $search === ''
+            ? $assessmentAttempts
+            : $assessmentAttempts->filter(fn (array $row) => $matches($row['title']))->values();
+
+        $termsPage = $this->page($filteredTerms, 6, (int) $request->query('terms_page', 1));
+        $evaluationsPage = $this->page($filteredEvaluations, 10, (int) $request->query('page', 1));
+        $assessmentsPage = $this->page($filteredAssessments, 10, (int) $request->query('assessments_page', 1));
 
         $completed = $termRows->sum('completed');
         $attemptPercentages = $evaluationAttempts->pluck('percentage')
@@ -215,9 +235,13 @@ class StudentProgressController extends Controller
                 'grade_level' => $student->grade_level,
                 'section' => $student->section,
             ],
-            'terms' => $termRows,
-            'evaluationAttempts' => $evaluationAttempts->values(),
-            'assessmentAttempts' => $assessmentAttempts->values(),
+            'terms' => $termsPage->items(),
+            'evaluationAttempts' => $evaluationsPage->items(),
+            'assessmentAttempts' => $assessmentsPage->items(),
+            'filters' => ['search' => $search],
+            'terms_pagination' => $this->pagination($termsPage),
+            'evaluations_pagination' => $this->pagination($evaluationsPage),
+            'assessments_pagination' => $this->pagination($assessmentsPage),
             'summary' => [
                 'completed_topics' => (int) $completed,
                 'topics_total' => $termRows->sum('total'),
@@ -228,6 +252,38 @@ class StudentProgressController extends Controller
                     : null,
             ],
         ]);
+    }
+
+    /**
+     * Slice an already-filtered collection like a query paginator would.
+     *
+     * @param  \Illuminate\Support\Collection<int, mixed>  $rows
+     * @return \Illuminate\Pagination\LengthAwarePaginator<int, mixed>
+     */
+    private function page($rows, int $perPage, int $page): \Illuminate\Pagination\LengthAwarePaginator
+    {
+        $page = max(1, $page);
+
+        return new \Illuminate\Pagination\LengthAwarePaginator(
+            $rows->forPage($page, $perPage)->values(),
+            $rows->count(),
+            $perPage,
+            $page,
+            ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath()],
+        );
+    }
+
+    /**
+     * @param  \Illuminate\Pagination\LengthAwarePaginator<int, mixed>  $paginator
+     * @return array{current_page: int, last_page: int, total: int}
+     */
+    private function pagination(\Illuminate\Pagination\LengthAwarePaginator $paginator): array
+    {
+        return [
+            'current_page' => $paginator->currentPage(),
+            'last_page' => $paginator->lastPage(),
+            'total' => $paginator->total(),
+        ];
     }
 
     /**

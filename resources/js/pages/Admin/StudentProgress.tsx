@@ -7,11 +7,14 @@ import {
     Target,
     UsersThree,
 } from '@phosphor-icons/react';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import Card, { CardTitle } from '@/components/ui/Card';
+import Pagination from '@/components/ui/Pagination';
 import ProgressBar from '@/components/ui/ProgressBar';
+import SearchBar from '@/components/ui/SearchBar';
 import StatCard from '@/components/ui/StatCard';
 import { EmptyState } from '@/components/ui/States';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -52,12 +55,22 @@ interface AttemptRow {
     url: string;
 }
 
+interface PageInfo {
+    current_page: number;
+    last_page: number;
+    total: number;
+}
+
 export default function StudentProgress({
     viewer = 'admin',
     student,
     terms,
     evaluationAttempts,
     assessmentAttempts,
+    filters,
+    terms_pagination,
+    evaluations_pagination,
+    assessments_pagination,
     summary,
 }: {
     /** Teachers get the teacher shell, administrators the admin shell. */
@@ -66,6 +79,10 @@ export default function StudentProgress({
     terms: TermBlock[];
     evaluationAttempts: AttemptRow[];
     assessmentAttempts: AttemptRow[];
+    filters: { search: string };
+    terms_pagination: PageInfo;
+    evaluations_pagination: PageInfo;
+    assessments_pagination: PageInfo;
     summary: {
         completed_topics: number;
         topics_total: number;
@@ -76,7 +93,26 @@ export default function StudentProgress({
 }) {
     const backHref = viewer === 'teacher' ? '/teacher' : '/admin/students';
     const backLabel = viewer === 'teacher' ? 'My students' : 'Students';
-    const totalAttempts = evaluationAttempts.length + assessmentAttempts.length;
+    const [search, setSearch] = useState(filters.search);
+
+    // One query drives all three lists; each keeps its own page number, and
+    // paging one card leaves the others where they were.
+    const goTo = (params: Record<string, number | string | undefined>) =>
+        router.get(
+            window.location.pathname,
+            {
+                ...(filters.search ? { search: filters.search } : {}),
+                ...(terms_pagination.current_page > 1 ? { terms_page: terms_pagination.current_page } : {}),
+                ...(evaluations_pagination.current_page > 1 ? { page: evaluations_pagination.current_page } : {}),
+                ...(assessments_pagination.current_page > 1
+                    ? { assessments_page: assessments_pagination.current_page }
+                    : {}),
+                ...params,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+
+    const totalAttempts = summary.evaluations_taken + summary.assessments_taken;
 
     const content = (
         <>
@@ -87,18 +123,29 @@ export default function StudentProgress({
                 / <span className="font-semibold text-ink">{student.name}</span>
             </nav>
 
-            <div className="mb-6 flex flex-wrap items-center gap-4 rounded-3xl border border-line bg-white p-5 shadow-card">
-                <Avatar avatar={student.avatar} name={student.name} size="lg" />
-                <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-xl font-bold text-ink">{student.name}</h2>
-                    <p className="truncate text-sm text-muted">
-                        @{student.username}
-                        {student.grade_level || student.section
-                            ? ` · ${[student.grade_level, student.section].filter(Boolean).join(' ')}`
-                            : ''}
-                    </p>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-white p-5 shadow-card">
+                <div className="flex min-w-0 flex-1 items-center gap-4">
+                    <Avatar avatar={student.avatar} name={student.name} size="lg" />
+                    <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-xl font-bold text-ink">{student.name}</h2>
+                        <p className="truncate text-sm text-muted">
+                            @{student.username}
+                            {student.grade_level || student.section
+                                ? ` · ${[student.grade_level, student.section].filter(Boolean).join(' ')}`
+                                : ''}
+                        </p>
+                    </div>
+                    <Badge tone="gray">Student</Badge>
                 </div>
-                <Badge tone="gray">Student</Badge>
+                <SearchBar
+                    value={search}
+                    onChange={setSearch}
+                    onSearch={(value) =>
+                        goTo({ search: value || undefined, page: undefined, terms_page: undefined, assessments_page: undefined })
+                    }
+                    placeholder="Search terms or submissions…"
+                    className="w-full sm:w-72"
+                />
             </div>
 
             <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -139,8 +186,8 @@ export default function StudentProgress({
                         {terms.length === 0 ? (
                             <EmptyState
                                 icon={Books}
-                                title="No published terms yet"
-                                description="Published terms will show each student's progress here."
+                                title={filters.search ? 'No terms match your search' : 'No published terms yet'}
+                                description={filters.search ? 'Try a different keyword.' : "Published terms will show each student's progress here."}
                                 className="mt-3 py-8"
                             />
                         ) : (
@@ -190,6 +237,13 @@ export default function StudentProgress({
                                 ))}
                             </div>
                         )}
+                        <Pagination
+                            current={terms_pagination.current_page}
+                            last={terms_pagination.last_page}
+                            total={terms_pagination.total}
+                            noun="terms"
+                            onPage={(page) => goTo({ terms_page: page })}
+                        />
                     </Card>
                 </section>
 
@@ -205,20 +259,35 @@ export default function StudentProgress({
                             )}
                         </div>
 
-                        {totalAttempts === 0 ? (
+                        {totalAttempts === 0 ||
+                        (evaluations_pagination.total === 0 && assessments_pagination.total === 0) ? (
                             <EmptyState
                                 icon={Eye}
-                                title="Nothing to check yet"
-                                description="When this student submits an evaluation or assessment, their answers appear here."
+                                title={filters.search ? 'No submissions match your search' : 'Nothing to check yet'}
+                                description={
+                                    filters.search
+                                        ? 'Try a different keyword.'
+                                        : 'When this student submits an evaluation or assessment, their answers appear here.'
+                                }
                                 className="mt-3 py-8"
                             />
                         ) : (
                             <div className="mt-4 space-y-5">
                                 {[
-                                    { label: 'Evaluations', rows: evaluationAttempts },
-                                    { label: 'Assessments', rows: assessmentAttempts },
+                                    {
+                                        label: 'Evaluations',
+                                        rows: evaluationAttempts,
+                                        pagination: evaluations_pagination,
+                                        param: 'page',
+                                    },
+                                    {
+                                        label: 'Assessments',
+                                        rows: assessmentAttempts,
+                                        pagination: assessments_pagination,
+                                        param: 'assessments_page',
+                                    },
                                 ].map((group) =>
-                                    group.rows.length === 0 ? null : (
+                                    group.rows.length === 0 && group.pagination.total === 0 ? null : (
                                         <div key={group.label}>
                                             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">
                                                 {group.label}
@@ -264,6 +333,13 @@ export default function StudentProgress({
                                                     </li>
                                                 ))}
                                             </ul>
+                                            <Pagination
+                                                current={group.pagination.current_page}
+                                                last={group.pagination.last_page}
+                                                total={group.pagination.total}
+                                                noun={group.label.toLowerCase()}
+                                                onPage={(page) => goTo({ [group.param]: page })}
+                                            />
                                         </div>
                                     ),
                                 )}

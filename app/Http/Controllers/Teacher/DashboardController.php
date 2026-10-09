@@ -119,7 +119,28 @@ class DashboardController extends Controller
             ];
         })->values();
 
-        $pending = $this->pendingChecks($allIds);
+        $pendingRows = $this->pendingChecks($allIds);
+
+        // The "To check" queue is searchable and paginated; summary.to_check
+        // keeps the full count so filtering never hides how much is waiting.
+        $pendingSearch = trim((string) $request->query('pending_search', ''));
+        $matches = fn (string $haystack) => mb_stripos($haystack, $pendingSearch) !== false;
+
+        $filteredPending = $pendingSearch === ''
+            ? $pendingRows
+            : $pendingRows->filter(fn (array $row) => $matches($row['student'])
+                || $matches($row['title'])
+                || $matches($row['kind']))->values();
+
+        $pendingPage = max(1, (int) $request->query('pending_page', 1));
+        $pending = new \Illuminate\Pagination\LengthAwarePaginator(
+            $filteredPending->forPage($pendingPage, 8)->values(),
+            $filteredPending->count(),
+            8,
+            $pendingPage,
+            ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath()],
+        );
+
         $averages = $evaluations->pluck('average')
             ->concat($assessments->pluck('average'))
             ->filter(fn ($value) => $value !== null);
@@ -127,17 +148,22 @@ class DashboardController extends Controller
         return Inertia::render('Teacher/Dashboard', [
             'sections' => $sectionRows,
             'students' => $rows,
-            'pending' => $pending,
-            'filters' => ['search' => $search],
+            'pending' => $pending->items(),
+            'filters' => ['search' => $search, 'pending_search' => $pendingSearch],
             'pagination' => [
                 'current_page' => $students->currentPage(),
                 'last_page' => $students->lastPage(),
                 'total' => $students->total(),
             ],
+            'pending_pagination' => [
+                'current_page' => $pending->currentPage(),
+                'last_page' => $pending->lastPage(),
+                'total' => $pending->total(),
+            ],
             'summary' => [
                 'sections' => $sectionRows->count(),
                 'students' => $allStudents->count(),
-                'to_check' => count($pending),
+                'to_check' => $pendingRows->count(),
                 'class_average' => $averages->isNotEmpty() ? (int) round((float) $averages->avg()) : null,
             ],
         ]);
@@ -147,15 +173,14 @@ class DashboardController extends Controller
      * Submissions from this teacher's students that can be opened and checked.
      *
      * @param  \Illuminate\Support\Collection<int, int>  $ids
-     * @return array<int, array<string, mixed>>
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
      */
-    private function pendingChecks($ids): array
+    private function pendingChecks($ids)
     {
         $evaluationRows = EvaluationAttempt::with('user:id,display_name,username')
             ->with('topic:id,title')
             ->whereIn('user_id', $ids)
             ->latest('submitted_at')
-            ->limit(6)
             ->get()
             ->map(fn (EvaluationAttempt $attempt) => [
                 'id' => $attempt->id,
@@ -172,7 +197,6 @@ class DashboardController extends Controller
             ->with('term:id,name')
             ->whereIn('user_id', $ids)
             ->latest('submitted_at')
-            ->limit(6)
             ->get()
             ->map(fn (AssessmentAttempt $attempt) => [
                 'id' => $attempt->id,
@@ -188,9 +212,7 @@ class DashboardController extends Controller
         return $evaluationRows
             ->concat($assessmentRows)
             ->sortByDesc('submitted_at')
-            ->take(8)
-            ->values()
-            ->all();
+            ->values();
     }
 
     /**

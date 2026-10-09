@@ -62,13 +62,15 @@ export default function Dashboard({
     pending,
     filters,
     pagination,
+    pending_pagination,
     summary,
 }: {
     sections: SectionRow[];
     students: StudentRow[];
     pending: PendingRow[];
-    filters: { search?: string };
+    filters: { search?: string; pending_search?: string };
     pagination: { current_page: number; last_page: number; total: number };
+    pending_pagination: { current_page: number; last_page: number; total: number };
     summary: {
         sections: number;
         students: number;
@@ -77,10 +79,23 @@ export default function Dashboard({
     };
 }) {
     const [search, setSearch] = useState(filters.search ?? '');
+    const [pendingSearch, setPendingSearch] = useState(filters.pending_search ?? '');
 
+    // Each list keeps its own query and page number; changing one filter
+    // preserves the other so the two cards never fight over the URL.
     const onSearch = (value: string) => {
         setSearch(value);
-        router.get('/teacher', value ? { search: value } : {}, { preserveState: true, preserveScroll: true });
+        router.get(
+            '/teacher',
+            {
+                ...(value ? { search: value } : {}),
+                ...(filters.pending_search ? { pending_search: filters.pending_search } : {}),
+                ...(pending_pagination.current_page > 1
+                    ? { pending_page: pending_pagination.current_page }
+                    : {}),
+            },
+            { preserveState: true, preserveScroll: true },
+        );
     };
 
     const goToPage = (page: number) => {
@@ -88,7 +103,37 @@ export default function Dashboard({
             '/teacher',
             {
                 ...(filters.search ? { search: filters.search } : {}),
+                ...(filters.pending_search ? { pending_search: filters.pending_search } : {}),
+                ...(pending_pagination.current_page > 1
+                    ? { pending_page: pending_pagination.current_page }
+                    : {}),
                 page,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
+
+    const onPendingSearch = (value: string) => {
+        setPendingSearch(value);
+        router.get(
+            '/teacher',
+            {
+                ...(value ? { pending_search: value } : {}),
+                ...(filters.search ? { search: filters.search } : {}),
+                ...(pagination.current_page > 1 ? { page: pagination.current_page } : {}),
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
+
+    const goToPendingPage = (page: number) => {
+        router.get(
+            '/teacher',
+            {
+                ...(filters.pending_search ? { pending_search: filters.pending_search } : {}),
+                ...(filters.search ? { search: filters.search } : {}),
+                ...(pagination.current_page > 1 ? { page: pagination.current_page } : {}),
+                pending_page: page,
             },
             { preserveState: true, preserveScroll: true },
         );
@@ -298,11 +343,23 @@ export default function Dashboard({
                                 )}
                             </div>
 
+                            <SearchBar
+                                value={pendingSearch}
+                                onChange={setPendingSearch}
+                                onSearch={onPendingSearch}
+                                placeholder="Search submissions…"
+                                className="mt-3"
+                            />
+
                             {pending.length === 0 ? (
                                 <EmptyState
                                     icon={ClipboardText}
-                                    title="Nothing waiting"
-                                    description="Evaluation and assessment submissions from your students show up here."
+                                    title={filters.pending_search ? 'No submissions match your search' : 'Nothing waiting'}
+                                    description={
+                                        filters.pending_search
+                                            ? 'Try a different keyword.'
+                                            : 'Evaluation and assessment submissions from your students show up here.'
+                                    }
                                     className="mt-3 py-8"
                                 />
                             ) : (
@@ -346,6 +403,13 @@ export default function Dashboard({
                                     ))}
                                 </ul>
                             )}
+                            <Pagination
+                                current={pending_pagination.current_page}
+                                last={pending_pagination.last_page}
+                                total={pending_pagination.total}
+                                noun="submissions"
+                                onPage={goToPendingPage}
+                            />
                         </Card>
                     </section>
                 </div>

@@ -7,6 +7,8 @@ use App\Models\EvaluationAttempt;
 use App\Models\Term;
 use App\Models\TopicProgress;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,10 +16,14 @@ class ProgressController extends Controller
 {
     /**
      * The student's own progress: term bars, topic status, attempt history.
+     *
+     * Every list on this page is searchable and paginated; the summary cards
+     * always cover the full course, never the visible slice.
      */
     public function show(Request $request): Response
     {
         $user = $request->user();
+        $search = trim((string) $request->query('search', ''));
 
         $terms = Term::query()
             ->published()
@@ -48,6 +54,7 @@ class ProgressController extends Controller
                     'title' => $topic->title,
                     'slug' => $topic->slug,
                     'term' => $term->name,
+                    'term_slug' => $term->slug,
                     'status' => match (true) {
                         $row?->isCompleted() => 'completed',
                         $row?->started_at !== null => 'in_progress',
@@ -63,7 +70,6 @@ class ProgressController extends Controller
         $evaluationHistory = EvaluationAttempt::with('topic:id,title,slug')
             ->where('user_id', $user->id)
             ->latest('submitted_at')
-            ->limit(10)
             ->get()
             ->map(fn ($attempt) => [
                 'id' => $attempt->id,
@@ -77,7 +83,6 @@ class ProgressController extends Controller
         $assessmentHistory = AssessmentAttempt::with('term:id,name,slug')
             ->where('user_id', $user->id)
             ->latest('submitted_at')
-            ->limit(10)
             ->get()
             ->map(fn ($attempt) => [
                 'id' => $attempt->id,
@@ -88,18 +93,79 @@ class ProgressController extends Controller
                 'submitted_at' => $attempt->submitted_at?->toISOString(),
             ]);
 
+        $history = $evaluationHistory->concat($assessmentHistory)
+            ->sortByDesc('submitted_at')
+            ->values();
+
+        // Search narrows the three lists below; the summary cards keep the
+        // full totals so switching pages or filters never fakes the numbers.
+        $matches = fn (string $haystack) => mb_stripos($haystack, $search) !== false;
+
+        $filteredTerms = $search === ''
+            ? $termProgress
+            : $termProgress->filter(fn (array $row) => $matches($row['name']))->values();
+
+        $filteredTopics = $search === ''
+            ? $topicRows
+            : $topicRows->filter(fn (array $row) => $matches($row['title']) || $matches($row['term']))->values();
+
+        $filteredHistory = $search === ''
+            ? $history
+            : $history->filter(fn (array $row) => $matches($row['title']) || $matches($row['kind']))->values();
+
+        $termsPage = $this->page($filteredTerms, 6, (int) $request->query('terms_page', 1));
+        $topicsPage = $this->page($filteredTopics, 10, (int) $request->query('page', 1));
+        $historyPage = $this->page($filteredHistory, 10, (int) $request->query('history_page', 1));
+
+        $evaluationsTaken = EvaluationAttempt::where('user_id', $user->id)->count();
+        $assessmentsTaken = AssessmentAttempt::where('user_id', $user->id)->count();
+
         return Inertia::render('Student/Progress', [
-            'terms' => $termProgress,
-            'topics' => $topicRows,
-            'history' => $evaluationHistory->concat($assessmentHistory)
-                ->sortByDesc('submitted_at')
-                ->values(),
+            'terms' => $termsPage->items(),
+            'topics' => $topicsPage->items(),
+            'history' => $historyPage->items(),
+            'filters' => ['search' => $search],
+            'terms_pagination' => $this->pagination($termsPage),
+            'topics_pagination' => $this->pagination($topicsPage),
+            'history_pagination' => $this->pagination($historyPage),
             'summary' => [
                 'topics_completed' => $topicRows->where('status', 'completed')->count(),
                 'topics_total' => $topicRows->count(),
-                'evaluations_taken' => $evaluationHistory->count(),
-                'assessments_taken' => $assessmentHistory->count(),
+                'evaluations_taken' => $evaluationsTaken,
+                'assessments_taken' => $assessmentsTaken,
             ],
         ]);
+    }
+
+    /**
+     * Slice an already-filtered collection like a query paginator would.
+     *
+     * @param  \Illuminate\Support\Collection<int, mixed>  $rows
+     * @return \Illuminate\Pagination\LengthAwarePaginator<int, mixed>
+     */
+    private function page($rows, int $perPage, int $page): LengthAwarePaginator
+    {
+        $page = max(1, $page);
+
+        return new LengthAwarePaginator(
+            $rows->forPage($page, $perPage)->values(),
+            $rows->count(),
+            $perPage,
+            $page,
+            ['path' => Paginator::resolveCurrentPath()],
+        );
+    }
+
+    /**
+     * @param  \Illuminate\Pagination\LengthAwarePaginator<int, mixed>  $paginator
+     * @return array{current_page: int, last_page: int, total: int}
+     */
+    private function pagination(LengthAwarePaginator $paginator): array
+    {
+        return [
+            'current_page' => $paginator->currentPage(),
+            'last_page' => $paginator->lastPage(),
+            'total' => $paginator->total(),
+        ];
     }
 }

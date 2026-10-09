@@ -1,8 +1,11 @@
 import { Books, CalendarBlank, Check, Circle, CircleNotch, ClipboardText, Target } from '@phosphor-icons/react';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Card, { CardTitle } from '@/components/ui/Card';
+import Pagination from '@/components/ui/Pagination';
 import ProgressBar from '@/components/ui/ProgressBar';
+import SearchBar from '@/components/ui/SearchBar';
 import StatCard from '@/components/ui/StatCard';
 import { EmptyState } from '@/components/ui/States';
 import StudentLayout from '@/layouts/StudentLayout';
@@ -20,6 +23,7 @@ interface TopicRow {
     title: string;
     slug: string;
     term: string;
+    term_slug: string;
     status: 'completed' | 'in_progress' | 'not_started';
     best_score: number;
     attempts: number;
@@ -35,15 +39,29 @@ interface HistoryRow {
     submitted_at: string | null;
 }
 
+interface PageInfo {
+    current_page: number;
+    last_page: number;
+    total: number;
+}
+
 export default function Progress({
     terms,
     topics,
     history,
+    filters,
+    terms_pagination,
+    topics_pagination,
+    history_pagination,
     summary,
 }: {
     terms: TermRow[];
     topics: TopicRow[];
     history: HistoryRow[];
+    filters: { search: string };
+    terms_pagination: PageInfo;
+    topics_pagination: PageInfo;
+    history_pagination: PageInfo;
     summary: {
         topics_completed: number;
         topics_total: number;
@@ -51,10 +69,34 @@ export default function Progress({
         assessments_taken: number;
     };
 }) {
+    const [search, setSearch] = useState(filters.search);
+
+    // One query drives all three lists; each keeps its own page number, and
+    // paging one card leaves the others where they were.
+    const goTo = (params: Record<string, number | string | undefined>) =>
+        router.get(
+            '/progress',
+            {
+                ...(filters.search ? { search: filters.search } : {}),
+                ...(terms_pagination.current_page > 1 ? { terms_page: terms_pagination.current_page } : {}),
+                ...(topics_pagination.current_page > 1 ? { page: topics_pagination.current_page } : {}),
+                ...(history_pagination.current_page > 1 ? { history_page: history_pagination.current_page } : {}),
+                ...params,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+
     return (
         <StudentLayout>
-            <div className="mb-6">
+            <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
                 <h1 className="text-2xl font-bold text-ink sm:text-3xl">Your progress</h1>
+                <SearchBar
+                    value={search}
+                    onChange={setSearch}
+                    onSearch={(value) => goTo({ search: value || undefined, page: undefined, history_page: undefined, terms_page: undefined })}
+                    placeholder="Search topics or attempts…"
+                    className="w-full sm:w-80"
+                />
             </div>
 
             <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
@@ -86,7 +128,10 @@ export default function Progress({
             <Card className="mb-6">
                 <CardTitle>Term overview</CardTitle>
                 {terms.length === 0 ? (
-                    <EmptyState title="No terms yet" description="Published terms will appear here." />
+                    <EmptyState
+                        title={filters.search ? 'No terms match your search' : 'No terms yet'}
+                        description={filters.search ? 'Try a different keyword.' : 'Published terms will appear here.'}
+                    />
                 ) : (
                     <div className="mt-4 space-y-4">
                         {terms.map((term) => (
@@ -99,20 +144,30 @@ export default function Progress({
                         ))}
                     </div>
                 )}
+                <Pagination
+                    current={terms_pagination.current_page}
+                    last={terms_pagination.last_page}
+                    total={terms_pagination.total}
+                    noun="terms"
+                    onPage={(page) => goTo({ terms_page: page })}
+                />
             </Card>
 
             <div className="grid gap-6 lg:grid-cols-2">
                 <Card>
                     <CardTitle>Topics</CardTitle>
                     {topics.length === 0 ? (
-                        <EmptyState title="No topics yet" description="Start learning to see your topic status here." />
+                        <EmptyState
+                            title={filters.search ? 'No topics match your search' : 'No topics yet'}
+                            description={filters.search ? 'Try a different keyword.' : 'Start learning to see your topic status here.'}
+                        />
                     ) : (
                         <ul className="mt-3 divide-y divide-line">
                             {topics.map((topic) => (
                                 <li key={`${topic.term}-${topic.slug}`} className="flex items-center justify-between gap-3 py-3">
                                     <div className="min-w-0">
                                         <Link
-                                            href={`/learn/${terms.find((term) => term.name === topic.term)?.slug ?? ''}/${topic.slug}`}
+                                            href={`/learn/${topic.term_slug}/${topic.slug}`}
                                             className="block font-semibold text-ink hover:text-primary-dark"
                                         >
                                             {topic.title}
@@ -149,14 +204,26 @@ export default function Progress({
                             ))}
                         </ul>
                     )}
+                    <Pagination
+                        current={topics_pagination.current_page}
+                        last={topics_pagination.last_page}
+                        total={topics_pagination.total}
+                        noun="topics"
+                        onPage={(page) => goTo({ page })}
+                    />
                 </Card>
 
                 <Card>
                     <CardTitle>Attempt history</CardTitle>
                     {history.length === 0 ? (
                         <EmptyState
-                            title="No attempts yet"
-                            description="Complete an evaluation or assessment and your results will be saved here."
+                            icon={ClipboardText}
+                            title={filters.search ? 'No attempts match your search' : 'No attempts yet'}
+                            description={
+                                filters.search
+                                    ? 'Try a different keyword.'
+                                    : 'Complete an evaluation or assessment and your results will be saved here.'
+                            }
                         />
                     ) : (
                         <ul className="mt-3 divide-y divide-line">
@@ -184,6 +251,13 @@ export default function Progress({
                             ))}
                         </ul>
                     )}
+                    <Pagination
+                        current={history_pagination.current_page}
+                        last={history_pagination.last_page}
+                        total={history_pagination.total}
+                        noun="attempts"
+                        onPage={(page) => goTo({ history_page: page })}
+                    />
                 </Card>
             </div>
         </StudentLayout>
