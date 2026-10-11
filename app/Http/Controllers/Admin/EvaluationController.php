@@ -46,7 +46,7 @@ class EvaluationController extends Controller
         ]);
 
         if ($request->boolean('regenerate') && $generated === null) {
-            return back()->with('error', 'Evaluation settings saved, but AI could not generate new questions. Your previous questions are preserved; try again.');
+            return back()->with('error', ($generateEvaluation->failureMessage() ?? 'AI could not generate new questions. Please try again.').' Evaluation settings are saved and any previous questions are preserved.');
         }
 
         return back()->with('success', $generated !== null

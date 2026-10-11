@@ -80,6 +80,11 @@ class GenerateTopicActivity
 
     private string $generatorLabel = 'rule_based';
 
+    public function failureMessage(): ?string
+    {
+        return $this->ai->failureMessage();
+    }
+
     /**
      * @param  array<string, mixed>  $context
      * @return array<int, array<string, mixed>>

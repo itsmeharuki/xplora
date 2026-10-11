@@ -365,6 +365,7 @@ class DynamicContentTest extends TestCase
     }
 
     #[TestWith(['server_error'])]
+    #[TestWith(['rate_limit'])]
     #[TestWith(['duplicate_rounds'])]
     #[TestWith(['invalid_answer'])]
     public function test_failed_ai_regeneration_reports_an_error_and_preserves_the_previous_game(string $failure): void
@@ -382,7 +383,11 @@ class DynamicContentTest extends TestCase
         ], range(1, 24));
         Http::fake(['openrouter.ai/*' => Http::response([
             'choices' => [['message' => ['content' => json_encode(['rounds' => $rounds])]]],
-        ], $failure === 'server_error' ? 500 : 200)]);
+        ], match ($failure) {
+            'server_error' => 500,
+            'rate_limit' => 429,
+            default => 200,
+        })]);
         $topic = $this->makeTopic($this->makeTerm());
         $activity = $topic->activities()->create([
             'type' => 'mixed', 'title' => 'Existing game', 'instructions' => 'Play.',
@@ -392,8 +397,12 @@ class DynamicContentTest extends TestCase
         $originalConfiguration = $activity->configuration;
         $this->actingAs($this->makeContentAdmin());
 
-        $this->post("/admin/topics/{$topic->id}/activity/generate")
+        $response = $this->post("/admin/topics/{$topic->id}/activity/generate")
             ->assertRedirect()->assertSessionHas('error')->assertSessionMissing('success');
+
+        if ($failure === 'rate_limit') {
+            $response->assertSessionHas('error', fn (string $message): bool => str_contains($message, 'rate-limited'));
+        }
 
         $this->assertSame($originalConfiguration, $activity->fresh()->configuration);
         Http::assertSentCount(1);

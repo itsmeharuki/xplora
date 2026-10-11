@@ -66,7 +66,7 @@ class DiscoveryController extends Controller
         $activity = $generate->handle($topic, force: true, context: $context);
 
         if ($activity === null) {
-            return back()->with('error', 'Game generation could not finish. Try again; AI can generate from the topic title alone. If AI is unavailable, saved lesson content or questions are needed for the fallback.');
+            return back()->with('error', $generate->failureMessage() ?? 'Game generation could not finish. Try again; AI can generate from the topic title alone. If AI is unavailable, saved lesson content or questions are needed for the fallback.');
         }
 
         $audit->handle($request->user(), 'topic.activity_generated', 'topic', $topic->id, [

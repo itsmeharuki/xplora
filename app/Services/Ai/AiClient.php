@@ -3,6 +3,7 @@
 namespace App\Services\Ai;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -15,6 +16,15 @@ use Throwable;
  */
 class AiClient
 {
+    private ?string $failure = null;
+
+    public function failureMessage(): ?string
+    {
+        return $this->configured()
+            ? $this->failure
+            : 'AI generation is not configured. Ask the administrator to enable it and configure a provider API key.';
+    }
+
     public function configured(): bool
     {
         return (bool) config('xplora.ai.enabled') && filled(config('xplora.ai.api_key'));
@@ -27,6 +37,8 @@ class AiClient
      */
     public function json(string $system, string $user, int $maxTokens = 1600): ?array
     {
+        $this->failure = null;
+
         if (! $this->configured()) {
             return null;
         }
@@ -34,6 +46,7 @@ class AiClient
         try {
             $response = Http::withToken((string) config('xplora.ai.api_key'))
                 ->acceptJson()
+                ->connectTimeout(5)
                 ->timeout((int) config('xplora.ai.timeout'))
                 ->post(rtrim((string) config('xplora.ai.base_url'), '/').'/chat/completions', [
                     'model' => config('xplora.ai.model'),
@@ -47,14 +60,36 @@ class AiClient
                 ]);
 
             if (! $response->successful()) {
+                $this->failure = match ($response->status()) {
+                    401, 403 => 'The AI provider rejected access. Ask the administrator to check the API key and model permissions.',
+                    402 => 'The AI provider has insufficient credits. Ask the administrator to check the provider account.',
+                    429 => 'The AI provider is rate-limited or its quota is exhausted. Please try again later, or ask the administrator to check the provider limits.',
+                    default => 'The AI provider could not complete generation. Please try again later; if this continues, ask the administrator to check the provider and model settings.',
+                };
+                Log::warning('AI generation request failed.', [
+                    'status' => $response->status(),
+                    'model' => config('xplora.ai.model'),
+                ]);
+
                 return null;
             }
 
             $content = data_get($response->json(), 'choices.0.message.content');
 
-            return is_string($content) ? $this->decode($content) : null;
-        } catch (Throwable) {
-            // Never let a generation failure break a teacher's save.
+            $decoded = is_string($content) ? $this->decode($content) : null;
+            if ($decoded === null) {
+                $this->failure = 'The AI provider returned incomplete or unreadable content. Please try generating again.';
+                Log::warning('AI generation returned invalid JSON.', [
+                    'model' => config('xplora.ai.model'),
+                    'finish_reason' => data_get($response->json(), 'choices.0.finish_reason'),
+                ]);
+            }
+
+            return $decoded;
+        } catch (Throwable $exception) {
+            $this->failure = 'The AI provider could not be reached or took too long to respond. Please try again later.';
+            Log::warning('AI generation connection failed.', ['exception_type' => $exception::class]);
+
             return null;
         }
     }

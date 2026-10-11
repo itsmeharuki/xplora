@@ -12,6 +12,11 @@ class GenerateTopicEvaluation
 {
     public function __construct(private readonly TopicQuestionGenerator $questions) {}
 
+    public function failureMessage(): ?string
+    {
+        return $this->questions->failureMessage();
+    }
+
     public function handle(Topic $topic, bool $force = false): ?Evaluation
     {
         if ($topic->status === ContentStatus::Archived) {

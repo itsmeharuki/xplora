@@ -12,6 +12,11 @@ class TopicQuestionGenerator
 {
     public function __construct(private readonly AiClient $ai) {}
 
+    public function failureMessage(): ?string
+    {
+        return $this->ai->failureMessage();
+    }
+
     /**
      * @return array<int, array<string, mixed>>
      */

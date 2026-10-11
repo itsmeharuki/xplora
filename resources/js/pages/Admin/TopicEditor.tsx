@@ -103,6 +103,8 @@ export default function TopicEditor({
     const [findingVideo, setFindingVideo] = useState(false);
     const [generatingGame, setGeneratingGame] = useState(false);
     const [generatingEvaluation, setGeneratingEvaluation] = useState(false);
+    const [gameError, setGameError] = useState<string | null>(null);
+    const [evaluationError, setEvaluationError] = useState<string | null>(null);
 
     const syncVideo = (page: { props: Record<string, unknown> }) => {
         const updatedLesson = page.props.lesson as typeof lesson;
@@ -140,8 +142,13 @@ export default function TopicEditor({
             sections: lessonForm.data.sections,
         }, {
             preserveScroll: true,
-            onStart: () => setGeneratingGame(true),
+            onStart: () => {
+                setGameError(null);
+                setGeneratingGame(true);
+            },
+            onSuccess: (page) => setGameError((page.props.flash as { error?: string })?.error ?? null),
             onError: (errors) => {
+                setGameError(Object.values(errors).join(' '));
                 if (errors.title) {
                     topicForm.setError('title', errors.title);
                 }
@@ -154,6 +161,14 @@ export default function TopicEditor({
                 if (errors.introduction) {
                     lessonForm.setError('introduction', errors.introduction);
                 }
+            },
+            onHttpException: () => {
+                setGameError('The server could not complete generation. Refresh the page and try again.');
+                return false;
+            },
+            onNetworkError: () => {
+                setGameError('Connection lost during generation. Check your connection and refresh the page before retrying.');
+                return false;
             },
             onFinish: () => setGeneratingGame(false),
         });
@@ -438,7 +453,7 @@ export default function TopicEditor({
                         <Button
                             variant="secondary"
                             loading={generatingGame}
-                            disabled={findingVideo || lessonForm.processing}
+                            disabled={findingVideo || lessonForm.processing || topicForm.processing || evaluationForm.processing || generatingEvaluation}
                             onClick={generateGame}
                         >
                             <MagicWand size={16} weight="duotone" /> {generatingGame ? 'Generating…' : activity ? 'Regenerate' : 'Generate'}
@@ -446,6 +461,7 @@ export default function TopicEditor({
                     </div>
 
                     {generatingGame && <GenerationStatus label="Building your practice games…" />}
+                    {gameError && <p role="alert" className="mt-3 text-sm text-red-700">{gameError}</p>}
                     {activity ? (
                         <>
                             <div className="mt-3 flex flex-wrap gap-2">
@@ -488,14 +504,30 @@ export default function TopicEditor({
                                 regenerate: true,
                             }, {
                                 preserveScroll: true,
-                                onStart: () => setGeneratingEvaluation(true),
-                                onError: (errors) => evaluationForm.setError(errors),
+                                onStart: () => {
+                                    setEvaluationError(null);
+                                    setGeneratingEvaluation(true);
+                                },
+                                onSuccess: (page) => setEvaluationError((page.props.flash as { error?: string })?.error ?? null),
+                                onError: (errors) => {
+                                    evaluationForm.setError(errors);
+                                    setEvaluationError(Object.values(errors).join(' '));
+                                },
+                                onHttpException: () => {
+                                    setEvaluationError('The server could not complete generation. Refresh the page and try again.');
+                                    return false;
+                                },
+                                onNetworkError: () => {
+                                    setEvaluationError('Connection lost during generation. Check your connection and refresh the page before retrying.');
+                                    return false;
+                                },
                                 onFinish: () => setGeneratingEvaluation(false),
                             })}
                         >
                             <MagicWand size={16} weight="duotone" /> {generatingEvaluation ? 'Generating questions…' : 'Regenerate questions'}
                         </Button>
                         <p className="text-xs text-muted">Regenerate uses the saved topic and lesson. Save your content changes first.</p>
+                        {evaluationError && <p role="alert" className="text-sm text-red-700">{evaluationError}</p>}
                     </div>
                 </Card>
 

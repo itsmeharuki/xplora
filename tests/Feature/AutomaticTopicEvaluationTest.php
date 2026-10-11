@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\GenerateTopicEvaluation;
 use App\Models\Assessment;
 use App\Models\Topic;
 use App\Models\User;
@@ -232,6 +233,26 @@ class AutomaticTopicEvaluationTest extends TestCase
         $this->assertDatabaseCount('questions', 0);
         $this->assertDatabaseCount('evaluations', 0);
         $this->assertDatabaseCount('assessments', 0);
+    }
+
+    public function test_rate_limited_regeneration_explains_the_failure_and_preserves_questions(): void
+    {
+        Http::fake(['ai.example.test/*' => Http::sequence()
+            ->push($this->response($this->questions()))
+            ->push(['error' => ['message' => 'Provider returned error']], 429)]);
+        $topic = $this->makeTopic($this->makeTerm());
+        $evaluation = app(GenerateTopicEvaluation::class)->handle($topic);
+        $questionIds = $evaluation->questions()->pluck('questions.id')->all();
+        $this->actingAs(User::factory()->contentAdmin()->create());
+
+        $this->put("/admin/topics/{$topic->id}/evaluation", [
+            'title' => $evaluation->title, 'status' => 'published', 'passing_score' => 60, 'regenerate' => true,
+        ])->assertRedirect()
+            ->assertSessionHas('error', fn (string $message): bool => str_contains($message, 'rate-limited'))
+            ->assertSessionMissing('success');
+
+        $this->assertSame($questionIds, $evaluation->fresh()->questions()->pluck('questions.id')->all());
+        Http::assertSentCount(2);
     }
 
     public function test_draft_topic_questions_are_previewable_and_publishing_makes_the_evaluation_available(): void
