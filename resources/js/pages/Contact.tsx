@@ -149,7 +149,7 @@ export default function Contact() {
                     </form>
                 </section>
 
-                <section className="mt-10 grid gap-4 sm:grid-cols-2">
+                <section className="mt-10 grid items-start gap-4 sm:grid-cols-2">
                     {questions.map((item) => (
                         <details
                             key={item.label}
