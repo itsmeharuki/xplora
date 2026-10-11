@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Actions\GenerateTopicEvaluation;
 use App\Models\Evaluation;
 use App\Models\User;
 
@@ -22,6 +23,7 @@ class EvaluationPolicy
         return $evaluation->isPublished()
             && $evaluation->topic !== null
             && $evaluation->topic->isPublished()
+            && ($evaluation->source_hash === null || $evaluation->source_hash === GenerateTopicEvaluation::sourceHash($evaluation->topic))
             && $user->can('view', $evaluation->topic);
     }
 }

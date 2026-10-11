@@ -32,6 +32,10 @@ class DiscoverLessonVideo
                 return null;
             }
 
+            if (! $lesson->exists) {
+                $lesson->save();
+            }
+
             return $this->store($lesson, $best);
         } catch (Throwable) {
             return null;

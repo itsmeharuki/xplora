@@ -55,7 +55,7 @@ return [
     */
 
     'assessment' => [
-        'questions_per_topic' => (int) env('XPLORA_ASSESSMENT_QUESTIONS_PER_TOPIC', 3),
+        'questions_per_topic' => (int) env('XPLORA_ASSESSMENT_QUESTIONS_PER_TOPIC', 20),
         'allow_retries' => (bool) env('XPLORA_ASSESSMENT_ALLOW_RETRIES', true),
     ],
 
@@ -66,6 +66,7 @@ return [
     */
 
     'evaluation' => [
+        'questions_per_topic' => (int) env('XPLORA_EVALUATION_QUESTIONS_PER_TOPIC', 20),
         // 0 means unlimited attempts.
         'max_attempts' => (int) env('XPLORA_EVALUATION_MAX_ATTEMPTS', 0),
     ],

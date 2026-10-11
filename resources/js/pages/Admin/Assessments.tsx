@@ -41,7 +41,7 @@ export default function Assessments({
     return (
         <AdminLayout title="Term assessments">
             <p className="mb-5 text-sm text-muted">
-                Assessments update automatically when published lessons change. Questions follow the lesson content, and students unlock each test by completing every topic in its term.
+                Assessments update automatically when published topics or lessons change, with 20 varied questions per topic by default. Students unlock each test by completing every topic in its term.
             </p>
 
             <SearchBar

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\GenerateTermAssessment;
+use App\Actions\GenerateTopicEvaluation;
 use App\Actions\RecordAuditLog;
 use App\Http\Controllers\Controller;
 use App\Models\Topic;
@@ -13,7 +15,7 @@ class EvaluationController extends Controller
     /**
      * Update the topic's evaluation settings.
      */
-    public function update(Request $request, Topic $topic, RecordAuditLog $audit): RedirectResponse
+    public function update(Request $request, Topic $topic, RecordAuditLog $audit, GenerateTopicEvaluation $generateEvaluation, GenerateTermAssessment $generateAssessment): RedirectResponse
     {
         $this->authorize('manage-content');
 
@@ -21,7 +23,9 @@ class EvaluationController extends Controller
             'title' => ['required', 'string', 'max:120'],
             'passing_score' => ['required', 'integer', 'min:0', 'max:100'],
             'status' => ['required', 'in:draft,published,archived'],
+            'regenerate' => ['sometimes', 'boolean'],
         ]);
+        unset($validated['regenerate']);
 
         $evaluation = $topic->evaluations()->first();
 
@@ -31,11 +35,22 @@ class EvaluationController extends Controller
             $evaluation->update($validated);
         }
 
+        $generated = $generateEvaluation->handle($topic, force: $request->boolean('regenerate'));
+        if ($generated !== null) {
+            $generateAssessment->handle($topic->term);
+        }
+
         $audit->handle($request->user(), 'evaluation.updated', 'topic', $topic->id, [
             'title' => $evaluation->title,
             'status' => $evaluation->status->value,
         ]);
 
-        return back()->with('success', 'Evaluation updated.');
+        if ($request->boolean('regenerate') && $generated === null) {
+            return back()->with('error', 'Evaluation settings saved, but AI could not generate new questions. Your previous questions are preserved; try again.');
+        }
+
+        return back()->with('success', $generated !== null
+            ? 'Evaluation updated with '.$generated->questions()->count().' questions.'
+            : 'Evaluation updated. Automatic question generation will retry when you save the topic or lesson.');
     }
 }

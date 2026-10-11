@@ -8,6 +8,7 @@ use App\Models\Activity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\BuildsCurriculum;
 use Tests\TestCase;
 
@@ -99,6 +100,7 @@ class DynamicContentTest extends TestCase
 
     public function test_a_topic_gets_a_game_generated_from_its_content(): void
     {
+        config(['xplora.ai.enabled' => false]);
         $term = $this->makeTerm();
         $topic = $this->makeTopic($term);
         $this->makePublishedLesson($topic);
@@ -310,5 +312,178 @@ class DynamicContentTest extends TestCase
         $this->putJson("/learn/{$term->slug}/{$topic->slug}/note", ['drawing' => 'not-an-image'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('drawing');
+    }
+
+    public function test_ai_generates_an_extended_game_from_the_current_topic_without_questions_or_a_lesson(): void
+    {
+        config([
+            'xplora.ai.enabled' => true,
+            'xplora.ai.api_key' => 'test-key',
+            'xplora.ai.base_url' => 'https://openrouter.ai/api/v1',
+            'xplora.ai.rounds' => 6,
+        ]);
+        Http::preventStrayRequests();
+        $rounds = array_map(fn (int $number): array => [
+            'type' => 'arithmetic',
+            'prompt' => "Solve x + {$number} = ".($number + 5),
+            'options' => [3, 4, 5, 6],
+            'answer' => 5,
+            'explanation' => 'Subtract the constant from both sides.',
+        ], range(1, 24));
+        Http::fake(['openrouter.ai/*' => Http::response([
+            'choices' => [['message' => ['content' => json_encode(['rounds' => $rounds])]]],
+        ])]);
+        $topic = $this->makeTopic($this->makeTerm());
+        $this->actingAs($this->makeContentAdmin());
+
+        $this->post("/admin/topics/{$topic->id}/activity/generate", [
+            'title' => 'Linear equations',
+            'learning_objective' => 'Solve one-step equations',
+            'introduction' => 'Balance both sides.',
+            'sections' => [['title' => 'Applications', 'body' => 'Use equations to budget a school trip.']],
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $activity = $topic->activities()->first();
+        $this->assertSame('Linear equations challenge', $activity->title);
+        $this->assertSame('ai', $activity->configuration['generator']);
+        $this->assertCount(24, $activity->rounds());
+        $this->assertSame(0, $topic->questions()->count());
+        $this->assertNull($topic->lesson()->first());
+        $this->assertSame($topic->title, $topic->fresh()->title);
+        Http::assertSent(fn ($request): bool => str_contains($request['messages'][1]['content'], 'Topic: Linear equations')
+            && str_contains($request['messages'][1]['content'], 'Use equations to budget a school trip.')
+            && $request['max_tokens'] >= 6000);
+
+        $firstDigest = Http::recorded()->first()[0]['messages'][1]['content'];
+        $this->post("/admin/topics/{$topic->id}/activity/generate", ['title' => 'Linear equations'])
+            ->assertRedirect()->assertSessionHas('success');
+
+        $secondDigest = Http::recorded()->last()[0]['messages'][1]['content'];
+        $this->assertNotSame($firstDigest, $secondDigest);
+        $this->assertStringContainsString('Solve x + 1 = 6', $secondDigest);
+        $this->assertSame(1, $topic->activities()->count());
+    }
+
+    #[TestWith(['server_error'])]
+    #[TestWith(['duplicate_rounds'])]
+    #[TestWith(['invalid_answer'])]
+    public function test_failed_ai_regeneration_reports_an_error_and_preserves_the_previous_game(string $failure): void
+    {
+        config([
+            'xplora.ai.enabled' => true,
+            'xplora.ai.api_key' => 'test-key',
+            'xplora.ai.base_url' => 'https://openrouter.ai/api/v1',
+        ]);
+        Http::preventStrayRequests();
+        $rounds = array_map(fn (int $number): array => [
+            'type' => 'true_false',
+            'prompt' => $failure === 'duplicate_rounds' ? 'The Earth is round.' : "{$number} is positive.",
+            'answer' => $failure === 'invalid_answer' ? 'unknown' : 'true',
+        ], range(1, 24));
+        Http::fake(['openrouter.ai/*' => Http::response([
+            'choices' => [['message' => ['content' => json_encode(['rounds' => $rounds])]]],
+        ], $failure === 'server_error' ? 500 : 200)]);
+        $topic = $this->makeTopic($this->makeTerm());
+        $activity = $topic->activities()->create([
+            'type' => 'mixed', 'title' => 'Existing game', 'instructions' => 'Play.',
+            'configuration' => ['rounds' => [['type' => 'true_false', 'prompt' => 'Earth is round.', 'answer' => 'true', 'options' => ['True', 'False']]]],
+            'points' => 1, 'order' => 0, 'status' => 'published',
+        ]);
+        $originalConfiguration = $activity->configuration;
+        $this->actingAs($this->makeContentAdmin());
+
+        $this->post("/admin/topics/{$topic->id}/activity/generate")
+            ->assertRedirect()->assertSessionHas('error')->assertSessionMissing('success');
+
+        $this->assertSame($originalConfiguration, $activity->fresh()->configuration);
+        Http::assertSentCount(1);
+    }
+
+    public function test_video_discovery_works_without_a_saved_lesson_and_the_result_can_be_saved_again(): void
+    {
+        config(['xplora.ai.enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake(['www.youtube.com/*' => Http::response($this->youtubeHtml())]);
+        $topic = $this->makeTopic($this->makeTerm());
+        $this->actingAs($this->makeContentAdmin());
+
+        $this->post("/admin/topics/{$topic->id}/video/discover", ['query' => 'Linear equations'])
+            ->assertRedirect()->assertSessionHas('success');
+
+        $video = $topic->lesson()->first()->videos()->first();
+        $this->assertSame(510, $video->duration_seconds);
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), 'Linear'));
+
+        $this->putJson("/admin/topics/{$topic->id}/lesson", [
+            'title' => 'Linear equations', 'status' => 'published',
+            'introduction' => 'My edits remain.', 'sections' => [],
+            'video_title' => $video->title, 'video_url' => $video->url,
+            'video_duration_seconds' => 510, 'auto_video' => true,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('auto', $video->fresh()->source);
+        $this->assertSame('My edits remain.', $topic->lesson()->first()->introduction);
+        $this->assertSame(1, $topic->lesson()->first()->videos()->count());
+    }
+
+    public function test_failed_discovery_does_not_create_an_empty_lesson(): void
+    {
+        Http::fake(['www.youtube.com/*' => Http::response('unavailable', 503)]);
+        $topic = $this->makeTopic($this->makeTerm());
+        $this->actingAs($this->makeContentAdmin());
+
+        $this->post("/admin/topics/{$topic->id}/video/discover")
+            ->assertRedirect()->assertSessionHas('error');
+
+        $this->assertNull($topic->lesson()->first());
+    }
+
+    public function test_invalid_generation_context_is_rejected_without_creating_a_game(): void
+    {
+        Http::fake();
+        $topic = $this->makeTopic($this->makeTerm());
+        $this->actingAs($this->makeContentAdmin());
+
+        $this->postJson("/admin/topics/{$topic->id}/activity/generate", ['title' => ''])
+            ->assertUnprocessable()->assertJsonValidationErrors('title');
+
+        $this->assertSame(0, $topic->activities()->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_automation_forbids_students(): void
+    {
+        Http::fake();
+        $topic = $this->makeTopic($this->makeTerm());
+        $this->actingAs($this->makeStudent());
+
+        $this->post("/admin/topics/{$topic->id}/activity/generate")->assertForbidden();
+        $this->post("/admin/topics/{$topic->id}/video/discover")->assertForbidden();
+
+        $this->assertSame(0, $topic->activities()->count());
+        $this->assertNull($topic->lesson()->first());
+        Http::assertNothingSent();
+    }
+
+    public function test_manual_video_changes_still_enforce_the_duration_limit(): void
+    {
+        Http::fake();
+        $topic = $this->makeTopic($this->makeTerm());
+        $lesson = $this->makePublishedLesson($topic);
+        $video = $lesson->videos()->create([
+            'title' => 'Auto video', 'url' => 'https://www.youtube.com/watch?v=original123',
+            'provider' => 'youtube', 'duration_seconds' => 510, 'source' => 'auto', 'status' => 'published',
+        ]);
+        $this->actingAs($this->makeContentAdmin());
+
+        $this->putJson("/admin/topics/{$topic->id}/lesson", [
+            'title' => $lesson->title, 'status' => 'published',
+            'video_title' => 'Manual video', 'video_url' => 'https://www.youtube.com/watch?v=changed123',
+            'video_duration_seconds' => 510, 'auto_video' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrors('video_duration_seconds');
+
+        $this->assertSame('https://www.youtube.com/watch?v=original123', $video->fresh()->url);
+        $this->assertSame('auto', $video->fresh()->source);
+        Http::assertNothingSent();
     }
 }

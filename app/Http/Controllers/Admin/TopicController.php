@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\GenerateTermAssessment;
+use App\Actions\GenerateTopicEvaluation;
 use App\Actions\RecordAuditLog;
 use App\Enums\ContentStatus;
 use App\Http\Controllers\Controller;
@@ -63,18 +64,23 @@ class TopicController extends Controller
     /**
      * Create a topic.
      */
-    public function store(SaveTopicRequest $request, RecordAuditLog $audit): RedirectResponse
+    public function store(SaveTopicRequest $request, RecordAuditLog $audit, GenerateTopicEvaluation $generateEvaluation, GenerateTermAssessment $generateAssessment): RedirectResponse
     {
         $topic = Topic::create([
             ...$request->validated(),
             'slug' => $this->uniqueSlug($request->slug(), (int) $request->validated('term_id')),
         ]);
 
+        $evaluation = $generateEvaluation->handle($topic);
+        $generateAssessment->handle($topic->term);
+
         $audit->handle($request->user(), 'topic.created', 'topic', $topic->id, ['title' => $topic->title]);
 
         return redirect()
             ->route('admin.topics.edit', $topic)
-            ->with('success', 'Topic created. Add its lesson and questions next.');
+            ->with('success', $evaluation !== null
+                ? 'Topic created with an automatic '.$evaluation->questions()->count().' question evaluation.'
+                : 'Topic created. Automatic evaluation generation will retry when you save the topic or lesson.');
     }
 
     /**
@@ -86,12 +92,13 @@ class TopicController extends Controller
 
         $topic->load(['lesson.sections', 'lesson.videos', 'questions.choices', 'evaluations', 'activities']);
 
-        $evaluation = $topic->evaluations()->firstOrCreate(
-            ['title' => $topic->title.' evaluation'],
-            ['passing_score' => 60, 'status' => ContentStatus::Published->value],
-        );
+        $evaluation = $topic->evaluations()->orderBy('id')->first() ?? $topic->evaluations()->create([
+            'title' => $topic->title.' evaluation', 'passing_score' => 60,
+            'status' => ContentStatus::Published->value,
+        ]);
 
         $attachedIds = $evaluation->evaluationQuestions()->pluck('question_id')->all();
+        $editorQuestions = $topic->questions->merge($evaluation->questions()->with('choices')->get())->unique('id')->values();
 
         return Inertia::render('Admin/TopicEditor', [
             'topic' => [
@@ -140,7 +147,7 @@ class TopicController extends Controller
                     'answer' => $round['answer'],
                 ])->values(),
             ] : null,
-            'questions' => $topic->questions->map(fn ($question) => [
+            'questions' => $editorQuestions->map(fn ($question) => [
                 'id' => $question->id,
                 'type' => $question->type->value,
                 'prompt' => $question->prompt,
@@ -161,6 +168,9 @@ class TopicController extends Controller
                 'title' => $evaluation->title,
                 'passing_score' => $evaluation->passing_score,
                 'status' => $evaluation->status->value,
+                'questions_count' => $evaluation->questions()->count(),
+                'generator' => $evaluation->generator,
+                'is_current' => $evaluation->source_hash === null || $evaluation->source_hash === GenerateTopicEvaluation::sourceHash($topic),
             ],
         ]);
     }
@@ -168,7 +178,7 @@ class TopicController extends Controller
     /**
      * Update a topic.
      */
-    public function update(SaveTopicRequest $request, Topic $topic, RecordAuditLog $audit): RedirectResponse
+    public function update(SaveTopicRequest $request, Topic $topic, RecordAuditLog $audit, GenerateTopicEvaluation $generateEvaluation, GenerateTermAssessment $generateAssessment): RedirectResponse
     {
         $topic->fill($request->validated());
 
@@ -178,17 +188,20 @@ class TopicController extends Controller
 
         $topic->save();
 
-        app(GenerateTermAssessment::class)->handle($topic->term);
+        $evaluation = $generateEvaluation->handle($topic);
+        $generateAssessment->handle($topic->term);
 
         $audit->handle($request->user(), 'topic.updated', 'topic', $topic->id, ['title' => $topic->title]);
 
-        return back()->with('success', 'Topic updated.');
+        return back()->with('success', $evaluation !== null
+            ? 'Topic updated. Its automatic evaluation is ready with '.$evaluation->questions()->count().' questions.'
+            : 'Topic updated. Automatic evaluation generation could not finish; save again to retry.');
     }
 
     /**
      * Publish or unpublish a topic (and its lesson).
      */
-    public function status(Request $request, Topic $topic, RecordAuditLog $audit): RedirectResponse
+    public function status(Request $request, Topic $topic, RecordAuditLog $audit, GenerateTopicEvaluation $generateEvaluation, GenerateTermAssessment $generateAssessment): RedirectResponse
     {
         $this->authorize('manage-content');
 
@@ -201,7 +214,9 @@ class TopicController extends Controller
         // The lesson's video is shown to students only when published, so it
         // must follow the topic's status — otherwise publishing hides the clip.
         $topic->lesson?->videos()->update(['status' => $validated['status']]);
-        app(GenerateTermAssessment::class)->handle($topic->term);
+        $topic->evaluations()->where('generator', 'ai')->update(['status' => $validated['status']]);
+        $generateEvaluation->handle($topic);
+        $generateAssessment->handle($topic->term);
 
         $audit->handle(
             $request->user(),

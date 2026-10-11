@@ -89,7 +89,7 @@ class AssessmentController extends Controller
         ]), force: true);
 
         if ($assessment === null) {
-            throw ValidationException::withMessages(['questions' => 'Add published lesson content or topic questions for every topic before generating an assessment.']);
+            throw ValidationException::withMessages(['questions' => 'Assessment generation could not finish for every published topic. Try again; AI can use the topic titles and objectives. Without AI, saved topic questions are required.']);
         }
 
         $audit->handle($request->user(), 'assessment.created', 'assessment', $assessment->id, ['term' => $term->name]);

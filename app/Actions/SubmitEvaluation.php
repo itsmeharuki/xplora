@@ -53,6 +53,15 @@ class SubmitEvaluation
                 ]);
             }
 
+            if ($evaluation->source_hash !== null && array_diff(
+                array_map('strval', array_keys($answers)),
+                $items->pluck('question_id')->map(fn ($id) => (string) $id)->all(),
+            ) !== []) {
+                throw ValidationException::withMessages([
+                    'answers' => 'The evaluation questions have changed. Reload the evaluation before submitting.',
+                ]);
+            }
+
             $score = 0;
             $maxScore = 0;
             $feedback = [];

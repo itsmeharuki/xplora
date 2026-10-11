@@ -177,4 +177,33 @@ class DynamicAssessmentTest extends TestCase
         $this->assertDatabaseHas('assessment_attempts', ['assessment_id' => $assessment->id, 'user_id' => $student->id, 'percentage' => 100]);
         $this->assertSame(0, $topic->questions()->count());
     }
+
+    public function test_a_term_assessment_generates_twenty_related_questions_for_each_topic_without_lessons(): void
+    {
+        $this->configureAi();
+        config()->set('xplora.assessment.questions_per_topic', 20);
+        Http::fake(['ai.example.test/*' => function ($request) {
+            $title = str_contains($request['messages'][1]['content'], 'Linear equations') ? 'Linear equations' : 'Fractions';
+
+            return Http::response($this->aiQuestions(array_map(fn (int $number): array => [
+                'type' => 'numeric', 'prompt' => $title.': practice problem '.$number,
+                'answer' => '5', 'explanation' => 'The computed result is 5.',
+            ], range(1, 20))));
+        }]);
+        $term = $this->makeTerm();
+        $first = $this->makeTopic($term, ['title' => 'Linear equations']);
+        $second = $this->makeTopic($term, ['title' => 'Fractions']);
+        $this->actingAs(User::factory()->contentAdmin()->create());
+
+        $this->post("/admin/terms/{$term->id}/assessments", ['title' => 'Full topic assessment', 'passing_score' => 60])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $assessment = Assessment::sole();
+        $this->assertSame(40, $assessment->questions()->count());
+        $this->assertSame(20, $assessment->questions()->where('questions.topic_id', $first->id)->count());
+        $this->assertSame(20, $assessment->questions()->where('questions.topic_id', $second->id)->count());
+        $this->assertNull($first->lesson()->first());
+        $this->assertNull($second->lesson()->first());
+        Http::assertSentCount(2);
+    }
 }

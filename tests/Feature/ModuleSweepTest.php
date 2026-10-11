@@ -249,6 +249,7 @@ class ModuleSweepTest extends TestCase
 
     public function test_an_ai_error_falls_back_to_the_rule_based_generator(): void
     {
+        config()->set('xplora.ai.enabled', true);
         config()->set('xplora.ai.api_key', 'sk-test-key');
         config()->set('xplora.ai.model', 'some/model');
 
@@ -278,6 +279,7 @@ class ModuleSweepTest extends TestCase
 
     public function test_a_non_json_ai_response_falls_back_to_the_rule_based_generator(): void
     {
+        config()->set('xplora.ai.enabled', true);
         config()->set('xplora.ai.api_key', 'sk-test-key');
         config()->set('xplora.ai.model', 'some/model');
 

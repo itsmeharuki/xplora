@@ -67,7 +67,7 @@ export default function TopicEditor({
         rounds: { type: string; prompt: string; options: (string | number)[]; answer: string | number }[];
     } | null;
     questions: QuestionProps[];
-    evaluation: { id: number; title: string; passing_score: number; status: string };
+    evaluation: { id: number; title: string; passing_score: number; status: string; questions_count: number; generator: string | null; is_current: boolean };
 }) {
     const topicForm = useForm({
         term_id: topic.term_id,
@@ -116,6 +116,64 @@ export default function TopicEditor({
     });
 
     const [addingQuestion, setAddingQuestion] = useState(questions.length === 0);
+    const [findingVideo, setFindingVideo] = useState(false);
+    const [generatingGame, setGeneratingGame] = useState(false);
+    const [generatingEvaluation, setGeneratingEvaluation] = useState(false);
+
+    const syncVideo = (page: { props: Record<string, unknown> }) => {
+        const updatedLesson = page.props.lesson as typeof lesson;
+        lessonForm.setData((current) => ({
+            ...current,
+            video_title: updatedLesson?.video?.title ?? '',
+            video_url: updatedLesson?.video?.url ?? '',
+            video_duration_seconds: updatedLesson?.video?.duration_seconds ?? 0,
+            auto_video: updatedLesson?.video?.source !== 'manual',
+        }));
+        lessonForm.clearErrors('video_url', 'video_duration_seconds');
+    };
+
+    const findVideo = () => {
+        router.post(`/admin/topics/${topic.id}/video/discover`, {
+            query: `${topicForm.data.title} ${topicForm.data.learning_objective}`.trim().slice(0, 120),
+        }, {
+            preserveScroll: true,
+            onStart: () => setFindingVideo(true),
+            onSuccess: (page) => {
+                if (!(page.props.flash as { error?: string } | undefined)?.error) {
+                    syncVideo(page);
+                }
+            },
+            onFinish: () => setFindingVideo(false),
+        });
+    };
+
+    const generateGame = () => {
+        router.post(`/admin/topics/${topic.id}/activity/generate`, {
+            title: topicForm.data.title,
+            short_description: topicForm.data.short_description,
+            learning_objective: topicForm.data.learning_objective,
+            introduction: lessonForm.data.introduction,
+            sections: lessonForm.data.sections,
+        }, {
+            preserveScroll: true,
+            onStart: () => setGeneratingGame(true),
+            onError: (errors) => {
+                if (errors.title) {
+                    topicForm.setError('title', errors.title);
+                }
+                if (errors.short_description) {
+                    topicForm.setError('short_description', errors.short_description);
+                }
+                if (errors.learning_objective) {
+                    topicForm.setError('learning_objective', errors.learning_objective);
+                }
+                if (errors.introduction) {
+                    lessonForm.setError('introduction', errors.introduction);
+                }
+            },
+            onFinish: () => setGeneratingGame(false),
+        });
+    };
 
     const setChoice = (index: number, patch: Partial<{ label: string; value: string; is_correct: boolean }>) => {
         questionForm.setData(
@@ -239,7 +297,7 @@ export default function TopicEditor({
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
-                            lessonForm.put(`/admin/topics/${topic.id}/lesson`, { preserveScroll: true });
+                            lessonForm.put(`/admin/topics/${topic.id}/lesson`, { preserveScroll: true, onSuccess: syncVideo });
                         }}
                         className="mt-4 space-y-4"
                         noValidate
@@ -383,11 +441,11 @@ export default function TopicEditor({
                                 <Button
                                     type="button"
                                     variant="secondary"
-                                    onClick={() =>
-                                        router.post(`/admin/topics/${topic.id}/video/discover`, {}, { preserveScroll: true })
-                                    }
+                                    loading={findingVideo}
+                                    disabled={lessonForm.processing || generatingGame}
+                                    onClick={findVideo}
                                 >
-                                    <VideoCamera size={16} weight="duotone" /> Auto-find on YouTube
+                                    <VideoCamera size={16} weight="duotone" /> {findingVideo ? 'Finding video…' : 'Auto-find on YouTube'}
                                 </Button>
                                 <span className="text-xs text-muted">Searches YouTube on the server and embeds it in-app.</span>
                             </div>
@@ -402,7 +460,7 @@ export default function TopicEditor({
                             </label>
                         </fieldset>
 
-                        <Button type="submit" loading={lessonForm.processing}>
+                        <Button type="submit" loading={lessonForm.processing} disabled={findingVideo || generatingGame}>
                             Save lesson
                         </Button>
                     </form>
@@ -417,17 +475,17 @@ export default function TopicEditor({
                             <div>
                                 <CardTitle>Practice game</CardTitle>
                                 <p className="mt-1 text-sm text-muted">
-                                    Generated from this topic's lesson and questions. Students play it inside the topic.
+                                    AI creates a varied, extended challenge from the current topic and lesson. No questions required.
                                 </p>
                             </div>
                         </div>
                         <Button
                             variant="secondary"
-                            onClick={() =>
-                                router.post(`/admin/topics/${topic.id}/activity/generate`, {}, { preserveScroll: true })
-                            }
+                            loading={generatingGame}
+                            disabled={findingVideo || lessonForm.processing}
+                            onClick={generateGame}
                         >
-                            <MagicWand size={16} weight="duotone" /> {activity ? 'Regenerate' : 'Generate'}
+                            <MagicWand size={16} weight="duotone" /> {generatingGame ? 'Generating…' : activity ? 'Regenerate' : 'Generate'}
                         </Button>
                     </div>
 
@@ -448,13 +506,21 @@ export default function TopicEditor({
                         </>
                     ) : (
                         <p className="mt-4 rounded-2xl bg-canvas px-4 py-3 text-sm text-muted">
-                            No game yet. Generate one from the lesson content and question bank.
+                            No game yet. Enter a topic title and generate an AI challenge. Lesson content is optional.
                         </p>
                     )}
                 </Card>
 
                 <Card>
                     <CardTitle>Evaluation settings</CardTitle>
+                    <p className="mt-2 text-sm text-muted">
+                        Saving the topic or lesson automatically creates varied assessment questions. No manual questions needed.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2" aria-live="polite">
+                        <Badge tone="green">{evaluation.questions_count} questions</Badge>
+                        {evaluation.generator === 'ai' && <Badge tone="gray">AI generated</Badge>}
+                        {!evaluation.is_current && <Badge tone="red">Save or regenerate to update questions</Badge>}
+                    </div>
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
@@ -489,9 +555,26 @@ export default function TopicEditor({
                                 <option value="archived">Archived</option>
                             </Select>
                         </div>
-                        <Button type="submit" loading={evaluationForm.processing}>
+                        <Button type="submit" loading={evaluationForm.processing} disabled={generatingEvaluation}>
                             Save evaluation
                         </Button>
+                        <Button
+                            variant="secondary"
+                            loading={generatingEvaluation}
+                            disabled={evaluationForm.processing || topicForm.processing || lessonForm.processing || generatingGame || findingVideo}
+                            onClick={() => router.put(`/admin/topics/${topic.id}/evaluation`, {
+                                ...evaluationForm.data,
+                                regenerate: true,
+                            }, {
+                                preserveScroll: true,
+                                onStart: () => setGeneratingEvaluation(true),
+                                onError: (errors) => evaluationForm.setError(errors),
+                                onFinish: () => setGeneratingEvaluation(false),
+                            })}
+                        >
+                            <MagicWand size={16} weight="duotone" /> {generatingEvaluation ? 'Generating questions…' : 'Regenerate questions'}
+                        </Button>
+                        <p className="text-xs text-muted">Regenerate uses the saved topic and lesson. Save your content changes first.</p>
                     </form>
                 </Card>
 

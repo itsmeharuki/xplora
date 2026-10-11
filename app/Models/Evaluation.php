@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['topic_id', 'title', 'instructions', 'passing_score', 'status'])]
+#[Fillable(['topic_id', 'title', 'instructions', 'passing_score', 'status', 'source_hash', 'generator'])]
 class Evaluation extends Model
 {
     protected function casts(): array

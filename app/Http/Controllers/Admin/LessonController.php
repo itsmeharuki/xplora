@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\DiscoverLessonVideo;
 use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicActivity;
+use App\Actions\GenerateTopicEvaluation;
 use App\Actions\RecordAuditLog;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveLessonRequest;
@@ -30,6 +31,7 @@ class LessonController extends Controller
         DiscoverLessonVideo $discover,
         GenerateTopicActivity $generate,
         GenerateTermAssessment $generateAssessment,
+        GenerateTopicEvaluation $generateEvaluation,
     ): RedirectResponse {
         $validated = $request->validated();
 
@@ -67,14 +69,23 @@ class LessonController extends Controller
             if ($hasVideo) {
                 $duration = (int) ($validated['video_duration_seconds'] ?? 0);
                 $maxSeconds = (int) config('xplora.video.max_duration_seconds');
+                $existingVideo = $lesson->videos()->first();
+                $keepsDiscoveredVideo = $existingVideo?->source === 'auto'
+                    && $existingVideo->url === $validated['video_url']
+                    && $existingVideo->title === ($validated['video_title'] ?? null)
+                    && $existingVideo->duration_seconds === $duration;
 
-                if ($duration > $maxSeconds) {
+                if (! $keepsDiscoveredVideo && $duration > $maxSeconds) {
                     throw ValidationException::withMessages([
                         'video_duration_seconds' => 'Videos must be '.$maxSeconds.' seconds or shorter.',
                     ]);
                 }
 
-                $this->storeManualVideo($lesson, $validated, $duration);
+                if ($keepsDiscoveredVideo) {
+                    $existingVideo->update(['status' => $validated['status']]);
+                } else {
+                    $this->storeManualVideo($lesson, $validated, $duration);
+                }
             } elseif (! $autoVideo) {
                 // Teacher cleared the video and opted out of auto-discovery.
                 $lesson->videos()->delete();
@@ -90,13 +101,16 @@ class LessonController extends Controller
         }
 
         $generate->handle($topic);
+        $evaluation = $generateEvaluation->handle($topic);
         $assessment = $generateAssessment->handle($topic->term);
 
         $audit->handle($request->user(), 'lesson.updated', 'topic', $topic->id, ['title' => $topic->title]);
 
-        return back()->with('success', $assessment !== null
-            ? 'Lesson saved. The term assessment is up to date.'
-            : 'Lesson saved. Assessment generation will be available when every published topic has lesson-based questions.');
+        return back()->with('success', 'Lesson saved. '.($evaluation !== null
+            ? 'Topic evaluation is ready with '.$evaluation->questions()->count().' questions. '
+            : 'Automatic topic evaluation could not finish; save again to retry. ').($assessment !== null
+            ? 'The term assessment is up to date.'
+            : 'Term assessment generation could not finish yet.'));
     }
 
     /**

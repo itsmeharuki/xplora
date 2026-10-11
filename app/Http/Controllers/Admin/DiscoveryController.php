@@ -23,11 +23,14 @@ class DiscoveryController extends Controller
     {
         $this->authorize('manage-content');
 
-        $lesson = $topic->lesson;
+        $request->validate(['query' => ['nullable', 'string', 'max:120']]);
 
-        if ($lesson === null) {
-            return back()->with('error', 'Save the lesson first so a video can be attached.');
-        }
+        $lesson = $topic->lesson ?? $topic->lesson()->make([
+            'title' => $topic->title,
+            'status' => $topic->status,
+            'order' => 0,
+        ]);
+        $lesson->setRelation('topic', $topic);
 
         $video = $discover->handle($lesson, $request->string('query')->toString() ?: null);
 
@@ -49,10 +52,21 @@ class DiscoveryController extends Controller
     {
         $this->authorize('manage-content');
 
-        $activity = $generate->handle($topic, force: true);
+        $context = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:120'],
+            'short_description' => ['nullable', 'string', 'max:500'],
+            'learning_objective' => ['nullable', 'string', 'max:1000'],
+            'introduction' => ['nullable', 'string', 'max:1000'],
+            'sections' => ['sometimes', 'array', 'max:30'],
+            'sections.*' => ['array:title,body'],
+            'sections.*.title' => ['nullable', 'string', 'max:120'],
+            'sections.*.body' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        $activity = $generate->handle($topic, force: true, context: $context);
 
         if ($activity === null) {
-            return back()->with('error', 'Not enough content to build a game yet. Add a lesson or questions first.');
+            return back()->with('error', 'Game generation could not finish. Try again; AI can generate from the topic title alone. If AI is unavailable, saved lesson content or questions are needed for the fallback.');
         }
 
         $audit->handle($request->user(), 'topic.activity_generated', 'topic', $topic->id, [
