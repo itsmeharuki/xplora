@@ -1,6 +1,7 @@
 import Button from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 export default function Modal({
     open,
@@ -26,23 +27,30 @@ export default function Modal({
     useEffect(() => {
         if (!open) return;
 
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') onCancel();
         };
 
         document.addEventListener('keydown', onKey);
 
-        return () => document.removeEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            document.body.style.overflow = previousOverflow;
+        };
     }, [open, onCancel]);
 
     if (!open) return null;
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+    // Escape animated page containers, whose transforms trap fixed positioning and stacking.
+    return createPortal(
+        <div className="fixed inset-0 z-50 isolate flex items-end justify-center p-4 sm:items-center">
             <button
                 type="button"
                 aria-label="Close dialog"
-                className="absolute inset-0 bg-ink/40"
+                className="absolute inset-0 z-0 bg-ink/40"
                 onClick={onCancel}
             />
             <div
@@ -50,7 +58,7 @@ export default function Modal({
                 aria-modal="true"
                 aria-label={title}
                 className={cn(
-                    'relative w-full max-w-md rounded-3xl bg-white p-6 shadow-soft page-enter',
+                    'relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-soft page-enter',
                 )}
             >
                 <h2 className="text-lg font-bold text-ink">{title}</h2>
@@ -65,6 +73,7 @@ export default function Modal({
                     </Button>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }

@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { List, X } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const pageLinks = [
@@ -16,6 +16,26 @@ const pageLinks = [
  */
 export default function AccountNav() {
     const [open, setOpen] = useState(false);
+
+    useEffect(() => {
+        if (!open) return;
+
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+        const desktop = window.matchMedia('(min-width: 640px)');
+        const onResize = () => {
+            if (desktop.matches) setOpen(false);
+        };
+
+        document.addEventListener('keydown', onKey);
+        desktop.addEventListener('change', onResize);
+
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            desktop.removeEventListener('change', onResize);
+        };
+    }, [open]);
 
     return (
         <div className="relative">
@@ -51,12 +71,13 @@ export default function AccountNav() {
                     {createPortal(
                         <div
                             aria-hidden="true"
-                            className="fixed inset-0 z-40 bg-black/20 sm:hidden"
+                            // PublicHeader is z-40; keep its menu and toggle above the backdrop.
+                            className="fixed inset-0 z-30 bg-black/20 sm:hidden"
                             onClick={() => setOpen(false)}
                         />,
                         document.body,
                     )}
-                    <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-3xl border border-line bg-white p-3 shadow-card sm:hidden">
+                    <div className="absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-6rem)] w-56 overflow-y-auto overscroll-contain rounded-3xl border border-line bg-white p-3 shadow-card sm:hidden">
                         {pageLinks.map((link) => (
                             <Link
                                 key={link.href}
