@@ -4,7 +4,9 @@ namespace App\Actions;
 
 use App\Models\Topic;
 use App\Models\TopicProgress;
+use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Applies the configurable topic completion rule to a progress record.
@@ -47,6 +49,13 @@ class CompleteTopicProgress
         $progress->completed_at = Carbon::now();
         $progress->last_activity_at = Carbon::now();
         $progress->save();
+
+        DB::afterCommit(function () use ($progress, $topic): void {
+            $student = User::find($progress->user_id);
+            if ($student !== null && $topic->term->sectionCompletion($student)['ready']) {
+                app(GenerateTermAssessment::class)->handle($topic->term);
+            }
+        });
 
         return $progress;
     }

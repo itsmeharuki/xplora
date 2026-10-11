@@ -21,6 +21,8 @@ class GenerateTermAssessment
         $assessment ??= $term->assessments()->where('status', '!=', ContentStatus::Archived->value)->orderBy('id')->first();
         $hash = self::sourceHash($term);
         if (! $force && $assessment?->source_hash === $hash) {
+            $assessment->update(['status' => $attributes['status'] ?? ContentStatus::Published]);
+
             return $assessment;
         }
         $topics = $term->publishedTopics()->with('lesson.sections')->orderBy('order')->orderBy('id')->get();
@@ -29,51 +31,34 @@ class GenerateTermAssessment
         }
 
         $prepared = [];
-        $usedAi = false;
-        $limit = max(1, min(40, (int) config('xplora.assessment.questions_per_topic')));
+        $limit = self::questionLimit();
         foreach ($topics as $topic) {
-            $evaluation = $topic->evaluations()->where('generator', 'ai')->orderBy('id')->first();
-            if (! $force && $evaluation?->source_hash === GenerateTopicEvaluation::sourceHash($topic)) {
-                $existingQuestions = $evaluation->questions()->published()->where('assessment_only', true)->reorder()->inRandomOrder()->limit($limit)->get();
-                if ($existingQuestions->count() === $limit) {
-                    $usedAi = true;
-                    foreach ($existingQuestions as $question) {
-                        $prepared[] = ['topic_id' => $topic->id, 'existing' => $question];
-                    }
-
-                    continue;
-                }
-            }
-            $generated = $this->questions->generate($topic, $limit);
+            $generated = $this->questions->generate($topic, $limit, finalExam: true);
             if ($generated !== []) {
-                $usedAi = true;
                 foreach ($generated as $question) {
                     $prepared[] = ['topic_id' => $topic->id, 'generated' => $question];
                 }
 
                 continue;
             }
-            $questions = $topic->questions()->published()->inRandomOrder()->limit($limit)->get();
-            if ($questions->isEmpty()) {
-                return null;
-            }
-            foreach ($questions as $question) {
-                $prepared[] = ['topic_id' => $topic->id, 'existing' => $question];
-            }
+
+            return null;
         }
 
-        return DB::transaction(function () use ($term, $assessment, $attributes, $hash, $prepared, $usedAi, $force) {
+        return DB::transaction(function () use ($term, $assessment, $attributes, $hash, $prepared, $force) {
             Term::whereKey($term->id)->lockForUpdate()->firstOrFail();
             if (self::sourceHash($term) !== $hash) {
                 return null;
             }
             $assessment ??= $term->assessments()->where('status', '!=', ContentStatus::Archived->value)->orderBy('id')->first();
             if (! $force && $assessment?->fresh()?->source_hash === $hash) {
+                $assessment->update(['status' => $attributes['status'] ?? ContentStatus::Published]);
+
                 return $assessment->fresh();
             }
             $assessment ??= $term->assessments()->create([
-                'title' => $term->name.' assessment',
-                'instructions' => 'Answer every question based on the lessons you completed.',
+                'title' => $term->name.' final exam',
+                'instructions' => 'Apply what you learned across the term. These questions require deeper reasoning and multiple steps.',
                 'passing_score' => 60,
                 'status' => ContentStatus::Published,
                 ...$attributes,
@@ -83,16 +68,13 @@ class GenerateTermAssessment
             }
             $links = [];
             foreach ($prepared as $order => $item) {
-                $question = $item['existing'] ?? null;
-                if ($question === null) {
-                    $question = $this->questions->store($item['topic_id'], $item['generated']);
-                }
+                $question = $this->questions->store($item['topic_id'], $item['generated']);
                 $links[$question->id] = ['topic_id' => $item['topic_id'], 'order' => $order, 'points' => $question->points];
             }
             $assessment->questions()->sync($links);
-            $assessment->fill($attributes);
+            $assessment->fill(['status' => ContentStatus::Published, ...$attributes]);
             $assessment->source_hash = $hash;
-            $assessment->generator = $usedAi ? 'ai' : 'question_bank';
+            $assessment->generator = 'ai';
             $assessment->save();
 
             return $assessment;
@@ -111,6 +93,11 @@ class GenerateTermAssessment
             ] : null,
         ])->all();
 
-        return hash('sha256', json_encode([$content, config('xplora.assessment.questions_per_topic')], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$content, self::questionLimit(), 'final-exam-v1'], JSON_THROW_ON_ERROR));
+    }
+
+    public static function questionLimit(): int
+    {
+        return GenerateTopicEvaluation::questionLimit() * 2;
     }
 }

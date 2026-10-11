@@ -15,7 +15,7 @@ class TopicQuestionGenerator
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function generate(Topic $topic, int $limit, bool $includeDraftLesson = false): array
+    public function generate(Topic $topic, int $limit, bool $includeDraftLesson = false, bool $finalExam = false): array
     {
         if (! $this->ai->configured()) {
             return [];
@@ -29,7 +29,9 @@ class TopicQuestionGenerator
             'When a lesson is supplied, prioritize the concepts and examples actually taught.',
             'When only a topic title or objective is supplied, use accurate subject knowledge to create relevant questions; no question bank is required.',
             'Cover different related subtopics, real-world applications, reasoning and common misconceptions.',
-            'Mix introductory, intermediate and challenging questions. Use age-appropriate language.',
+            $finalExam
+                ? 'This is a FINAL EXAM at twice the topic quiz difficulty: every item must require at least two reasoning steps, application, comparison, or error analysis. Avoid simple recall. Stay within the taught curriculum and use age-appropriate language.'
+                : 'Mix introductory, intermediate and challenging questions. Use age-appropriate language.',
             'Vary numbers and scenarios; do not repeat prompts or make every item a trivial rewording.',
             'Return ONLY JSON: {"questions":[{"type":"numeric","prompt":"...","answer":"3","explanation":"..."}]}',
             'Allowed types: numeric, true_false, multiple_choice. Mix types when appropriate for the subject.',
@@ -40,6 +42,7 @@ class TopicQuestionGenerator
         $reference = mb_substr(json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 0, 30000);
         $reference .= "\nVariation seed: ".Str::uuid();
         $previous = $topic->evaluations()->first()?->questions()->pluck('prompt')->all() ?? [];
+        $previousKeys = array_map(fn (string $prompt): string => mb_strtolower(trim($prompt)), $previous);
         if ($previous !== []) {
             $reference .= "\nUse different questions from these previous prompts: ".json_encode($previous);
         }
@@ -62,7 +65,7 @@ class TopicQuestionGenerator
             }
             $prompt = trim($question['prompt']);
             $key = mb_strtolower($prompt);
-            if ($prompt === '' || isset($prompts[$key]) || trim($question['explanation']) === '') {
+            if ($prompt === '' || isset($prompts[$key]) || ($finalExam && in_array($key, $previousKeys, true)) || trim($question['explanation']) === '') {
                 return [];
             }
             $answer = $question['answer'];

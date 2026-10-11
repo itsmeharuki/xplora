@@ -21,14 +21,22 @@ class DynamicAssessmentTest extends TestCase
         config()->set([
             'xplora.ai.enabled' => true, 'xplora.ai.api_key' => 'test-key',
             'xplora.ai.base_url' => 'https://ai.example.test/v1',
-            'xplora.assessment.questions_per_topic' => 1,
+            'xplora.evaluation.questions_per_topic' => 1,
         ]);
         Http::preventStrayRequests();
     }
 
     private function aiQuestions(array $questions): array
     {
-        return ['choices' => [['message' => ['content' => json_encode(['questions' => $questions])]]]];
+        $expanded = [];
+        foreach ($questions as $question) {
+            $expanded[] = $question;
+        }
+        foreach ($questions as $question) {
+            $expanded[] = [...$question, 'prompt' => 'Apply the same principle in a second scenario: '.$question['prompt']];
+        }
+
+        return ['choices' => [['message' => ['content' => json_encode(['questions' => $expanded])]]]];
     }
 
     private function saveLesson(Topic $topic, string $body): void
@@ -54,13 +62,13 @@ class DynamicAssessmentTest extends TestCase
         $assessment = Assessment::sole();
         $this->assertSame('ai', $assessment->generator);
         $this->assertTrue($assessment->isPublished());
-        $this->assertSame('Solve x + 5 = 9.', $assessment->questions()->sole()->prompt);
+        $this->assertSame('Solve x + 5 = 9.', $assessment->questions()->firstOrFail()->prompt);
         $this->assertSame(0, $topic->questions()->count());
         Http::assertSent(fn ($request) => str_contains($request['messages'][0]['content'], 'lesson-based assessment')
             && str_contains($request['messages'][1]['content'], 'subtract 5 from both sides'));
         $this->saveLesson($topic, 'To solve x + 5 = 9, subtract 5 from both sides. x = 4.');
         $this->assertDatabaseCount('assessments', 1);
-        $this->assertDatabaseCount('questions', 1);
+        $this->assertDatabaseCount('questions', 2);
     }
 
     public function test_changed_lessons_regenerate_questions_preserve_results_and_reject_old_form_answers(): void
@@ -77,18 +85,18 @@ class DynamicAssessmentTest extends TestCase
         $this->actingAs($admin);
         $this->saveLesson($topic, 'x + 5 = 9, so x = 4.');
         $assessment = Assessment::sole();
-        $oldQuestion = $assessment->questions()->sole();
+        $oldQuestion = $assessment->questions()->firstOrFail();
         $student = $this->unlockTermsFor(User::factory()->create());
         $this->completeTermFor($student, $term);
-        $this->actingAs($student)->post("/assessments/{$assessment->id}", ['answers' => [$oldQuestion->id => '4']])->assertRedirect();
+        $this->actingAs($student)->post("/assessments/{$assessment->id}", ['answers' => $assessment->questions()->get()->mapWithKeys(fn ($question) => [$question->id => '4'])->all()])->assertRedirect();
         $attempt = $student->assessmentAttempts()->sole();
 
         $this->actingAs($admin);
         $this->saveLesson($topic, 'x + 2 = 8, so x = 6.');
 
-        $this->assertSame('Solve x + 2 = 8.', $assessment->questions()->sole()->prompt);
+        $this->assertSame('Solve x + 2 = 8.', $assessment->questions()->firstOrFail()->prompt);
         $this->assertModelExists($oldQuestion);
-        $this->assertSame('Solve x + 5 = 9.', $attempt->answers()->sole()->question_prompt);
+        $this->assertSame('Solve x + 5 = 9.', $attempt->answers()->where('question_id', $oldQuestion->id)->sole()->question_prompt);
         $this->actingAs($student)->get("/results/assessments/{$attempt->id}")->assertOk();
         $this->post("/assessments/{$assessment->id}", ['answers' => [$oldQuestion->id => '4']])->assertSessionHasErrors('answers');
         $this->assertDatabaseCount('assessment_attempts', 1);
@@ -123,17 +131,17 @@ class DynamicAssessmentTest extends TestCase
         $this->actingAs(User::factory()->contentAdmin()->create());
         $this->saveLesson($topic, 'x + 5 = 9, so x = 4.');
         $assessment = Assessment::sole();
-        $oldQuestion = $assessment->questions()->sole();
+        $oldQuestion = $assessment->questions()->firstOrFail();
 
         $this->saveLesson($topic, 'The lesson now covers x + 2 = 8, so x = 6.');
 
-        $this->assertSame($oldQuestion->id, $assessment->questions()->sole()->id);
+        $this->assertSame($oldQuestion->id, $assessment->questions()->firstOrFail()->id);
         $student = $this->unlockTermsFor(User::factory()->create());
         $this->completeTermFor($student, $term);
         $this->actingAs($student)->get("/assessments/{$assessment->id}")->assertForbidden();
     }
 
-    public function test_without_ai_curated_topic_questions_are_used_and_empty_topics_do_not_get_generic_questions(): void
+    public function test_without_ai_final_exams_do_not_reuse_easier_quiz_questions(): void
     {
         config()->set('xplora.ai.enabled', false);
         Http::preventStrayRequests();
@@ -143,8 +151,8 @@ class DynamicAssessmentTest extends TestCase
 
         $assessment = app(GenerateTermAssessment::class)->handle($term);
 
-        $this->assertSame('question_bank', $assessment->generator);
-        $this->assertSame($question->id, $assessment->questions()->sole()->id);
+        $this->assertNull($assessment);
+        $this->assertModelExists($question);
         $emptyTerm = $this->makeTerm();
         $this->makeTopic($emptyTerm);
         $this->assertNull(app(GenerateTermAssessment::class)->handle($emptyTerm));
@@ -154,7 +162,7 @@ class DynamicAssessmentTest extends TestCase
     public function test_all_supported_ai_question_types_are_stored_and_graded_on_the_server(): void
     {
         $this->configureAi();
-        config()->set('xplora.assessment.questions_per_topic', 3);
+        config()->set('xplora.evaluation.questions_per_topic', 3);
         Http::fake(['ai.example.test/v1/chat/completions' => Http::response($this->aiQuestions([
             ['type' => 'numeric', 'prompt' => 'Solve x + 5 = 9.', 'answer' => '4', 'explanation' => 'Subtract 5.'],
             ['type' => 'true_false', 'prompt' => 'x is 4.', 'answer' => 'true', 'explanation' => '4 + 5 = 9.'],
@@ -172,16 +180,18 @@ class DynamicAssessmentTest extends TestCase
         $this->actingAs($student)->post("/assessments/{$assessment->id}", ['answers' => [
             $questions[0]->id => '4', $questions[1]->id => 'true',
             $questions[2]->id => (string) $questions[2]->choices()->where('is_correct', true)->sole()->id,
+            $questions[3]->id => '4', $questions[4]->id => 'true',
+            $questions[5]->id => (string) $questions[5]->choices()->where('is_correct', true)->sole()->id,
         ]])->assertRedirect();
 
         $this->assertDatabaseHas('assessment_attempts', ['assessment_id' => $assessment->id, 'user_id' => $student->id, 'percentage' => 100]);
         $this->assertSame(0, $topic->questions()->count());
     }
 
-    public function test_a_term_assessment_generates_twenty_related_questions_for_each_topic_without_lessons(): void
+    public function test_a_term_exam_generates_forty_related_questions_for_each_topic_without_lessons(): void
     {
         $this->configureAi();
-        config()->set('xplora.assessment.questions_per_topic', 20);
+        config()->set('xplora.evaluation.questions_per_topic', 20);
         Http::fake(['ai.example.test/*' => function ($request) {
             $title = str_contains($request['messages'][1]['content'], 'Linear equations') ? 'Linear equations' : 'Fractions';
 
@@ -199,9 +209,9 @@ class DynamicAssessmentTest extends TestCase
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $assessment = Assessment::sole();
-        $this->assertSame(40, $assessment->questions()->count());
-        $this->assertSame(20, $assessment->questions()->where('questions.topic_id', $first->id)->count());
-        $this->assertSame(20, $assessment->questions()->where('questions.topic_id', $second->id)->count());
+        $this->assertSame(80, $assessment->questions()->count());
+        $this->assertSame(40, $assessment->questions()->where('questions.topic_id', $first->id)->count());
+        $this->assertSame(40, $assessment->questions()->where('questions.topic_id', $second->id)->count());
         $this->assertNull($first->lesson()->first());
         $this->assertNull($second->lesson()->first());
         Http::assertSentCount(2);

@@ -49,13 +49,13 @@ return [
     | Assessment
     |--------------------------------------------------------------------------
     |
-    | questions_per_topic controls how many questions a term assessment
-    | pulls from each topic when an administrator builds it.
+    | Final exams use twice the configured topic quiz question count.
     |
     */
 
+    'grading' => ['quiz_weight' => (int) env('XPLORA_QUIZ_WEIGHT', 50)],
+
     'assessment' => [
-        'questions_per_topic' => (int) env('XPLORA_ASSESSMENT_QUESTIONS_PER_TOPIC', 20),
         'allow_retries' => (bool) env('XPLORA_ASSESSMENT_ALLOW_RETRIES', true),
     ],
 

@@ -51,7 +51,7 @@ class GenerateTopicEvaluation
                 $links[$question->id] = ['order' => count($links), 'points' => 1];
             }
             $evaluation->questions()->sync($links);
-            $evaluation->update(['source_hash' => $hash, 'generator' => 'ai']);
+            $evaluation->update(['source_hash' => $hash, 'generator' => 'ai', 'status' => $currentTopic->status]);
 
             return $evaluation;
         });

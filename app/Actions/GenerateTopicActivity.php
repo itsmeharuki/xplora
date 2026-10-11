@@ -7,6 +7,7 @@ use App\Models\Activity;
 use App\Models\Topic;
 use App\Services\Ai\AiClient;
 use App\Services\Games\RuleBasedGameGenerator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -37,7 +38,7 @@ class GenerateTopicActivity
             return $existing;
         }
 
-        $limit = min(60, max($force ? 24 : 3, (int) config('xplora.ai.rounds')));
+        $limit = min(60, max(24, (int) config('xplora.ai.rounds')));
         $rounds = $this->generate($topic, $limit, $context);
 
         if ($rounds === []) {
@@ -61,13 +62,20 @@ class GenerateTopicActivity
             'status' => 'published',
         ];
 
-        if ($existing !== null) {
-            $existing->update($payload);
+        return DB::transaction(function () use ($topic, $payload, $force): Activity {
+            Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
+            $existing = $topic->activities()->orderBy('order')->first();
+            if ($existing !== null && ! $force && $existing->rounds() !== []) {
+                return $existing;
+            }
+            if ($existing !== null) {
+                $existing->update($payload);
 
-            return $existing;
-        }
+                return $existing;
+            }
 
-        return $topic->activities()->create($payload);
+            return $topic->activities()->create($payload);
+        });
     }
 
     private string $generatorLabel = 'rule_based';

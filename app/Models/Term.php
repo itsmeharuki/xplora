@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\ContentStatus;
+use App\Enums\Role;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +14,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'slug', 'description', 'order', 'status'])]
 class Term extends Model
 {
+    /** @return array{completed: int, total: int, ready: bool} */
+    public function sectionCompletion(User $student): array
+    {
+        $topicIds = $this->publishedTopics()->pluck('id');
+        $students = User::where('role', Role::Student->value)
+            ->where('approval_status', ApprovalStatus::Approved->value)
+            ->where('section', $student->section)
+            ->where('grade_level', $student->grade_level);
+        $total = $student->section === null ? 0 : (clone $students)->count();
+        $completed = $topicIds->isEmpty() ? 0 : (clone $students)
+            ->whereHas('topicProgress', fn ($query) => $query->whereIn('topic_id', $topicIds)
+                ->whereNotNull('completed_at'), '=', $topicIds->count())->count();
+
+        return ['completed' => $completed, 'total' => $total, 'ready' => $total > 0 && $completed === $total];
+    }
+
     public function unlockedSections(): BelongsToMany
     {
         return $this->belongsToMany(Section::class, 'section_term')->withTimestamps();

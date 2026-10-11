@@ -99,6 +99,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/learn/{term:slug}/{topic:slug}/evaluation', [EvaluationController::class, 'show'])
         ->name('evaluations.show');
+    Route::post('/learn/{term:slug}/{topic:slug}/evaluation/generate', [EvaluationController::class, 'generate'])
+        ->middleware('throttle:6,1')->name('evaluations.generate');
+    Route::post('/learn/{term:slug}/{topic:slug}/activity/generate', [ActivityController::class, 'generate'])
+        ->middleware('throttle:6,1')->name('activities.generate');
     Route::post('/learn/{term:slug}/{topic:slug}/evaluation', [EvaluationController::class, 'submit'])
         ->middleware('throttle:30,1,eval.submit')
         ->name('evaluations.submit');
@@ -114,6 +118,8 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile/password', [ProfileController::class, 'changePassword'])->name('profile.password');
 
     Route::get('/assessments/{assessment}', [AssessmentController::class, 'show'])->name('assessments.show');
+    Route::post('/learn/{term:slug}/final-exam/generate', [AssessmentController::class, 'generate'])
+        ->middleware('throttle:6,1')->name('assessments.generate');
     Route::post('/assessments/{assessment}', [AssessmentController::class, 'submit'])
         ->middleware('throttle:30,1,assessment.submit')
         ->name('assessments.submit');

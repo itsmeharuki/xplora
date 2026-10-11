@@ -45,6 +45,7 @@ interface StudentRow {
     evaluations_average: number | null;
     assessments_taken: number;
     assessments_average: number | null;
+    term_grades: { term_id: number; term: string; quiz_average: number | null; exam_score: number | null; grade: number | null; quiz_weight: number; exam_weight: number }[];
     last_active_at: string | null;
 }
 
@@ -410,6 +411,13 @@ export default function Dashboard({
                                                     />
                                                 </span>
                                             </Link>
+                                            <div className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-2">
+                                                {student.term_grades.map((grade) => <div key={grade.term_id} className="rounded-xl bg-canvas p-3 text-xs">
+                                                    <p className="font-bold text-ink">{grade.term} · {grade.grade === null ? 'Grade pending' : `Grade: ${grade.grade}%`}</p>
+                                                    <p className="mt-1 text-muted">Quizzes: {grade.quiz_average === null ? 'Pending' : `${grade.quiz_average}%`} · Final exam: {grade.exam_score === null ? 'Pending' : `${grade.exam_score}%`}</p>
+                                                    <p className="mt-1 text-muted">{grade.quiz_weight}% quizzes + {grade.exam_weight}% exam · latest submitted attempts</p>
+                                                </div>)}
+                                            </div>
                                         </li>
                                     ))}
                                     </ul>

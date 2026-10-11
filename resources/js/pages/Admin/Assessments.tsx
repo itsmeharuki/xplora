@@ -1,197 +1,56 @@
-import { router, useForm } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { useState } from 'react';
+import GenerationStatus from '@/components/GenerationStatus';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
-import { Input, Select } from '@/components/ui/FormField';
 import SearchBar from '@/components/ui/SearchBar';
 import AdminLayout from '@/layouts/AdminLayout';
-
-interface AssessmentRow {
-    id: number;
-    title: string;
-    status: string;
-    passing_score: number;
-    questions_count: number;
-}
 
 interface TermGroup {
     id: number;
     name: string;
-    assessments: AssessmentRow[];
+    assessments: { id: number; title: string; status: string; passing_score: number; questions_count: number;
+        questions: { id: number; prompt: string; answer: string | null; explanation: string | null }[] }[];
 }
 
-export default function Assessments({
-    terms,
-    filters,
-}: {
-    terms: TermGroup[];
-    filters: { search?: string };
-}) {
-    const [openFor, setOpenFor] = useState<number | null>(null);
+export default function Assessments({ terms, filters }: { terms: TermGroup[]; filters: { search?: string } }) {
     const [search, setSearch] = useState(filters.search ?? '');
-
-    const createForm = useForm({ title: '', passing_score: 60 });
-
-    const onSearch = (value: string) => {
-        setSearch(value);
-        router.get('/admin/assessments', value ? { search: value } : {}, { preserveState: true, preserveScroll: true });
-    };
-
-    return (
-        <AdminLayout title="Term assessments">
-            <p className="mb-5 text-sm text-muted">
-                Assessments update automatically when published topics or lessons change, with 20 varied questions per topic by default. Students unlock each test by completing every topic in its term.
-            </p>
-
-            <SearchBar
-                className="mb-5 max-w-md"
-                value={search}
-                onChange={setSearch}
-                onSearch={onSearch}
-                placeholder="Search terms or assessments…"
-            />
-
-            {terms.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-line bg-canvas px-4 py-8 text-center text-sm text-muted">
-                    {filters.search ? 'Nothing matches that search.' : 'No assessments yet.'}
-                </p>
-            ) : (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {terms.map((term) => (
-                    <Card key={term.id}>
-                        <div className="flex items-center justify-between gap-3">
-                            <CardTitle>{term.name}</CardTitle>
-                            <Button
-                                variant="secondary"
-                                onClick={() => setOpenFor((current) => (current === term.id ? null : term.id))}
-                            >
-                                {openFor === term.id ? 'Close' : '+ New assessment'}
-                            </Button>
-                        </div>
-
-                        {openFor === term.id && (
-                            <form
-                                onSubmit={(event) => {
-                                    event.preventDefault();
-                                    createForm.post(`/admin/terms/${term.id}/assessments`, {
-                                        preserveScroll: true,
-                                        onSuccess: () => {
-                                            createForm.reset();
-                                            setOpenFor(null);
-                                        },
-                                    });
-                                }}
-                                className="mt-4 grid gap-3 rounded-2xl bg-canvas p-4 sm:grid-cols-[1fr_auto_auto] sm:items-end"
-                                noValidate
-                            >
-                                <Input
-                                    label="Title"
-                                    value={createForm.data.title}
-                                    onChange={(event) => createForm.setData('title', event.target.value)}
-                                    error={createForm.errors.title}
-                                />
-                                <Input
-                                    label="Pass %"
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    value={createForm.data.passing_score}
-                                    onChange={(event) => createForm.setData('passing_score', Number(event.target.value))}
-                                    error={createForm.errors.passing_score}
-                                />
-                                <Button type="submit" loading={createForm.processing}>
-                                    Create
-                                </Button>
-                                {(createForm.errors as Record<string, string | undefined>).questions && (
-                                    <p role="alert" className="text-sm font-medium text-red-600 sm:col-span-3">
-                                        {(createForm.errors as Record<string, string | undefined>).questions}
-                                    </p>
-                                )}
-                            </form>
-                        )}
-
-                        {term.assessments.length === 0 ? (
-                            <p className="mt-4 text-sm text-muted">No assessments yet for {term.name}.</p>
-                        ) : (
-                            <ul className="mt-4 divide-y divide-line">
-                                {term.assessments.map((assessment) => (
-                                    <AssessmentItem key={assessment.id} assessment={assessment} />
-                                ))}
-                            </ul>
-                        )}
-                    </Card>
-                ))}
-            </div>
-            )}
-        </AdminLayout>
-    );
-}
-
-function AssessmentItem({ assessment }: { assessment: AssessmentRow }) {
-    const form = useForm({
-        title: assessment.title,
-        passing_score: assessment.passing_score,
-        status: assessment.status,
-        rebuild: false,
+    const [generating, setGenerating] = useState<number | null>(null);
+    const [error, setError] = useState('');
+    const prepare = (term: TermGroup) => router.post(`/admin/terms/${term.id}/assessments`, {}, {
+        preserveScroll: true,
+        onStart: () => { setGenerating(term.id); setError(''); },
+        onError: (errors) => setError(errors.questions ?? 'Generation failed. Please retry.'),
+        onFinish: () => setGenerating(null),
     });
-
-    return (
-        <li className="py-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <p className="font-semibold text-ink">{assessment.title}</p>
-                    <p className="text-xs text-muted">
-                        {assessment.questions_count} questions · pass at {assessment.passing_score}%
-                    </p>
-                </div>
-                <Badge tone={assessment.status === 'published' ? 'green' : 'gray'}>{assessment.status}</Badge>
-            </div>
-
-            <form
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    form.put(`/admin/assessments/${assessment.id}`, { preserveScroll: true });
-                }}
-                className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end"
-                noValidate
-            >
-                <Input
-                    label="Title"
-                    value={form.data.title}
-                    onChange={(event) => form.setData('title', event.target.value)}
-                    error={form.errors.title}
-                />
-                <Input
-                    label="Pass %"
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={form.data.passing_score}
-                    onChange={(event) => form.setData('passing_score', Number(event.target.value))}
-                    error={form.errors.passing_score}
-                />
-                <Select
-                    label="Status"
-                    value={form.data.status}
-                    onChange={(event) => form.setData('status', event.target.value)}
-                >
-                    <option value="draft">Draft</option>
-                    <option value="published">Published</option>
-                    <option value="archived">Archived</option>
-                </Select>
-                <Button type="submit" loading={form.processing}>
-                    Save
-                </Button>
-                <label className="flex items-center gap-2 text-xs font-semibold text-muted sm:col-span-4">
-                    <input
-                        type="checkbox"
-                        checked={form.data.rebuild}
-                        onChange={(event) => form.setData('rebuild', event.target.checked)}
-                    />
-                    Regenerate questions from the latest published lessons when saving
-                </label>
-            </form>
-        </li>
-    );
+    return <AdminLayout title="Automatic assessments & final exams">
+        <p className="mb-5 text-sm text-muted">Topic assessments are automatic quizzes. Each term has a separate final exam with twice as many questions per topic and more challenging reasoning. It unlocks only when every approved student in the section completes the term.</p>
+        <SearchBar className="mb-5 max-w-md" value={search} onChange={setSearch} onSearch={(value) => router.get('/admin/assessments', value ? { search: value } : {}, { preserveState: true })} placeholder="Search terms or exams…" />
+        {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+        {terms.length === 0 && <p className="text-sm text-muted">No matching terms.</p>}
+        <div className="grid gap-4 lg:grid-cols-2">
+            {terms.map((term) => <Card key={term.id}>
+                <CardTitle>{term.name}</CardTitle>
+                <p className="mt-2 text-sm text-muted">Generated automatically from the published topics. No question forms needed.</p>
+                {generating === term.id && <GenerationStatus label={`Preparing ${term.name} final exam…`} />}
+                {term.assessments.length === 0 && <p className="my-4 text-sm text-muted">The exam will be prepared automatically. You can also prepare it now to preview the questions.</p>}
+                <Button className="mt-3" variant="secondary" loading={generating === term.id} disabled={generating !== null} onClick={() => prepare(term)}>Prepare / refresh exam</Button>
+                {term.assessments.map((exam) => <div key={exam.id} className="mt-4 border-t border-line pt-4">
+                    <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-ink">{exam.title}</h3><Badge tone={exam.status === 'published' ? 'green' : 'gray'}>{exam.status}</Badge></div>
+                    <p className="mt-1 text-xs text-muted">{exam.questions_count} questions · pass at {exam.passing_score}% · section completion required</p>
+                    <details className="mt-3">
+                        <summary className="cursor-pointer font-semibold text-primary-dark">Preview generated questions and answers</summary>
+                        <ol className="mt-3 max-h-96 space-y-3 overflow-y-auto pr-2">
+                            {exam.questions.map((question, index) => <li key={question.id} className="rounded-xl bg-canvas p-3 text-sm">
+                                <p className="font-semibold">{index + 1}. {question.prompt}</p>
+                                <p className="mt-1 text-primary-dark">Answer: {question.answer}</p>
+                                <p className="mt-1 text-xs text-muted">{question.explanation}</p>
+                            </li>)}
+                        </ol>
+                    </details>
+                </div>)}
+            </Card>)}
+        </div>
+    </AdminLayout>;
 }

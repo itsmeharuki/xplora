@@ -30,6 +30,11 @@ class Assessment extends Model
             return 'Complete all topics in this term to unlock the assessment.';
         }
 
+        $section = $this->term->sectionCompletion($user);
+        if (! $section['ready']) {
+            return 'Waiting for your section: '.$section['completed'].' of '.$section['total'].' students have completed this term.';
+        }
+
         if ($this->source_hash !== null && $this->source_hash !== GenerateTermAssessment::sourceHash($this->term)) {
             return 'Your assessment is being updated for the latest lessons.';
         }

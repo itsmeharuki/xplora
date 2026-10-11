@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\GenerateTopicEvaluation;
 use App\Actions\SubmitEvaluation;
 use App\Http\Requests\SubmitEvaluationRequest;
 use App\Models\Term;
@@ -13,6 +14,18 @@ use Inertia\Response;
 
 class EvaluationController extends Controller
 {
+    public function generate(Request $request, Term $term, Topic $topic, GenerateTopicEvaluation $generate): RedirectResponse
+    {
+        abort_unless($topic->term_id === $term->id, 404);
+        $this->authorize('view', $topic);
+        abort_unless($request->user()->canTakeQuizzes(), 403);
+        $evaluation = $generate->handle($topic);
+
+        return $evaluation
+            ? redirect()->route('evaluations.show', ['term' => $term->slug, 'topic' => $topic->slug])
+            : back()->with('error', 'Quiz generation is unavailable. Please retry in a moment.');
+    }
+
     /**
      * Show the evaluation. Correct answers are never included here.
      */

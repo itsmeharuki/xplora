@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\GenerateTermAssessment;
 use App\Actions\SubmitTermAssessment;
 use App\Http\Requests\SubmitAssessmentRequest;
 use App\Models\Assessment;
+use App\Models\Term;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,6 +14,17 @@ use Inertia\Response;
 
 class AssessmentController extends Controller
 {
+    public function generate(Request $request, Term $term, GenerateTermAssessment $generate): RedirectResponse
+    {
+        $this->authorize('view', $term);
+        abort_unless($request->user()->canTakeQuizzes() && $term->sectionCompletion($request->user())['ready'], 403);
+        $assessment = $generate->handle($term);
+
+        return back()->with($assessment ? 'success' : 'error', $assessment
+            ? 'Your section’s final exam is ready.'
+            : 'Final exam generation could not finish. Please retry in a moment.');
+    }
+
     /**
      * Show the term assessment. Correct answers stay on the server.
      */

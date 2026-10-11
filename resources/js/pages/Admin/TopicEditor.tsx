@@ -1,6 +1,7 @@
-import { CaretLeft, Check, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
+import { CaretLeft, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
+import GenerationStatus from '@/components/GenerationStatus';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
@@ -99,23 +100,6 @@ export default function TopicEditor({
         status: evaluation.status,
     });
 
-    const questionForm = useForm({
-        type: 'multiple_choice',
-        prompt: '',
-        explanation: '',
-        points: 1,
-        status: 'published',
-        correct_answer: '',
-        choices: [
-            { label: '', value: '', is_correct: true },
-            { label: '', value: '', is_correct: false },
-            { label: '', value: '', is_correct: false },
-            { label: '', value: '', is_correct: false },
-        ],
-        in_evaluation: true,
-    });
-
-    const [addingQuestion, setAddingQuestion] = useState(questions.length === 0);
     const [findingVideo, setFindingVideo] = useState(false);
     const [generatingGame, setGeneratingGame] = useState(false);
     const [generatingEvaluation, setGeneratingEvaluation] = useState(false);
@@ -173,34 +157,6 @@ export default function TopicEditor({
             },
             onFinish: () => setGeneratingGame(false),
         });
-    };
-
-    const setChoice = (index: number, patch: Partial<{ label: string; value: string; is_correct: boolean }>) => {
-        questionForm.setData(
-            'choices',
-            questionForm.data.choices.map((choice, position) => (position === index ? { ...choice, ...patch } : choice)),
-        );
-    };
-
-    const toggleEvaluation = (question: QuestionProps) => {
-        router.put(
-            `/admin/questions/${question.id}`,
-            {
-                type: question.type,
-                prompt: question.prompt,
-                explanation: question.explanation,
-                points: question.points,
-                status: question.status,
-                correct_answer: question.correct_answer,
-                in_evaluation: !question.in_evaluation,
-                choices: question.choices.map((choice) => ({
-                    label: choice.label,
-                    value: choice.value,
-                    is_correct: choice.is_correct,
-                })),
-            },
-            { preserveScroll: true },
-        );
     };
 
     const statusTone = (status: string) => (status === 'published' ? 'green' : status === 'archived' ? 'red' : 'gray');
@@ -489,6 +445,7 @@ export default function TopicEditor({
                         </Button>
                     </div>
 
+                    {generatingGame && <GenerationStatus label="Building your practice games…" />}
                     {activity ? (
                         <>
                             <div className="mt-3 flex flex-wrap gap-2">
@@ -512,7 +469,7 @@ export default function TopicEditor({
                 </Card>
 
                 <Card>
-                    <CardTitle>Evaluation settings</CardTitle>
+                    <CardTitle>Automatic topic assessment</CardTitle>
                     <p className="mt-2 text-sm text-muted">
                         Saving the topic or lesson automatically creates varied assessment questions. No manual questions needed.
                     </p>
@@ -521,43 +478,7 @@ export default function TopicEditor({
                         {evaluation.generator === 'ai' && <Badge tone="gray">AI generated</Badge>}
                         {!evaluation.is_current && <Badge tone="red">Save or regenerate to update questions</Badge>}
                     </div>
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            evaluationForm.put(`/admin/topics/${topic.id}/evaluation`, { preserveScroll: true });
-                        }}
-                        className="mt-4 space-y-4"
-                        noValidate
-                    >
-                        <Input
-                            label="Title"
-                            value={evaluationForm.data.title}
-                            onChange={(event) => evaluationForm.setData('title', event.target.value)}
-                            error={evaluationForm.errors.title}
-                        />
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Input
-                                label="Passing score (%)"
-                                type="number"
-                                min={0}
-                                max={100}
-                                value={evaluationForm.data.passing_score}
-                                onChange={(event) => evaluationForm.setData('passing_score', Number(event.target.value))}
-                                error={evaluationForm.errors.passing_score}
-                            />
-                            <Select
-                                label="Status"
-                                value={evaluationForm.data.status}
-                                onChange={(event) => evaluationForm.setData('status', event.target.value)}
-                            >
-                                <option value="draft">Draft</option>
-                                <option value="published">Published</option>
-                                <option value="archived">Archived</option>
-                            </Select>
-                        </div>
-                        <Button type="submit" loading={evaluationForm.processing} disabled={generatingEvaluation}>
-                            Save evaluation
-                        </Button>
+                    <div className="mt-4 space-y-4">
                         <Button
                             variant="secondary"
                             loading={generatingEvaluation}
@@ -575,156 +496,18 @@ export default function TopicEditor({
                             <MagicWand size={16} weight="duotone" /> {generatingEvaluation ? 'Generating questions…' : 'Regenerate questions'}
                         </Button>
                         <p className="text-xs text-muted">Regenerate uses the saved topic and lesson. Save your content changes first.</p>
-                    </form>
+                    </div>
                 </Card>
 
                 <Card>
-                    <div className="flex items-center justify-between gap-3">
-                        <CardTitle>Questions</CardTitle>
-                        <Button variant="secondary" onClick={() => setAddingQuestion((value) => !value)}>
-                            {addingQuestion ? 'Close' : '+ Add question'}
-                        </Button>
-                    </div>
-
-                    {addingQuestion && (
-                        <form
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                questionForm.post(`/admin/topics/${topic.id}/questions`, {
-                                    preserveScroll: true,
-                                    onSuccess: () => {
-                                        setAddingQuestion(false);
-                                        questionForm.reset();
-                                        questionForm.setData('prompt', '');
-                                    },
-                                });
-                            }}
-                            className="mt-4 space-y-4 rounded-2xl bg-canvas p-4 page-enter"
-                            noValidate
-                        >
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <Select
-                                    label="Type"
-                                    value={questionForm.data.type}
-                                    onChange={(event) => questionForm.setData('type', event.target.value)}
-                                >
-                                    <option value="multiple_choice">Multiple choice</option>
-                                    <option value="true_false">True / False</option>
-                                    <option value="numeric">Numeric answer</option>
-                                </Select>
-                                <Input
-                                    label="Points"
-                                    type="number"
-                                    min={1}
-                                    value={questionForm.data.points}
-                                    onChange={(event) => questionForm.setData('points', Number(event.target.value))}
-                                />
-                            </div>
-
-                            <Textarea
-                                label="Prompt"
-                                placeholder="Solve 2x + 4 = 10."
-                                value={questionForm.data.prompt}
-                                onChange={(event) => questionForm.setData('prompt', event.target.value)}
-                                error={questionForm.errors.prompt}
-                            />
-
-                            {questionForm.data.type === 'multiple_choice' && (
-                                <fieldset>
-                                    <legend className="mb-2 text-sm font-semibold text-ink">
-                                        Choices — mark the correct one
-                                    </legend>
-                                    <div className="space-y-2">
-                                        {questionForm.data.choices.map((choice, index) => (
-                                            <div key={index} className="flex items-center gap-2">
-                                                <input
-                                                    type="radio"
-                                                    name="correct-choice"
-                                                    aria-label={`Mark choice ${index + 1} correct`}
-                                                    checked={choice.is_correct}
-                                                    onChange={() =>
-                                                        questionForm.setData(
-                                                            'choices',
-                                                            questionForm.data.choices.map((current, position) => ({
-                                                                ...current,
-                                                                is_correct: position === index,
-                                                            })),
-                                                        )
-                                                    }
-                                                />
-                                                <input
-                                                    aria-label={`Choice ${index + 1} text`}
-                                                    className="w-full rounded-xl border border-line px-3 py-2 text-sm"
-                                                    placeholder={`Choice ${index + 1}`}
-                                                    value={choice.label}
-                                                    onChange={(event) => setChoice(index, { label: event.target.value })}
-                                                />
-                                            </div>
-                                        ))}
-                                    </div>
-                                    {questionForm.errors.choices && (
-                                        <p role="alert" className="mt-1 text-sm font-medium text-red-600">
-                                            {questionForm.errors.choices}
-                                        </p>
-                                    )}
-                                </fieldset>
-                            )}
-
-                            {questionForm.data.type !== 'multiple_choice' && (
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <Input
-                                        label="Correct answer"
-                                        hint={
-                                            questionForm.data.type === 'true_false'
-                                                ? 'Enter true or false'
-                                                : 'Enter the numeric answer'
-                                        }
-                                        value={questionForm.data.correct_answer}
-                                        onChange={(event) => questionForm.setData('correct_answer', event.target.value)}
-                                        error={questionForm.errors.correct_answer}
-                                    />
-                                    {questionForm.data.type === 'true_false' && (
-                                        <Select
-                                            label="Quick pick"
-                                            value={questionForm.data.correct_answer}
-                                            onChange={(event) => questionForm.setData('correct_answer', event.target.value)}
-                                        >
-                                            <option value="">Choose…</option>
-                                            <option value="true">True</option>
-                                            <option value="false">False</option>
-                                        </Select>
-                                    )}
-                                </div>
-                            )}
-
-                            <Textarea
-                                label="Explanation (shown after submission)"
-                                value={questionForm.data.explanation}
-                                onChange={(event) => questionForm.setData('explanation', event.target.value)}
-                            />
-
-                            <label className="flex items-center gap-2 text-sm font-semibold text-ink">
-                                <input
-                                    type="checkbox"
-                                    checked={questionForm.data.in_evaluation}
-                                    onChange={(event) => questionForm.setData('in_evaluation', event.target.checked)}
-                                />
-                                Include in this topic's evaluation
-                            </label>
-
-                            <div className="flex gap-3">
-                                <Button type="submit" loading={questionForm.processing}>
-                                    Save question
-                                </Button>
-                            </div>
-                        </form>
-                    )}
-
+                    <CardTitle>Generated topic quiz preview</CardTitle>
+                    <p className="mt-2 text-sm text-muted">Questions and answers are generated automatically. Save topic changes or regenerate to refresh this quiz.</p>
+                    {(generatingEvaluation || topicForm.processing || lessonForm.processing) && <GenerationStatus label="Generating topic questions…" />}
                     <ul className="mt-4 divide-y divide-line">
                         {questions.length === 0 && (
                             <li className="py-4 text-sm text-muted">No questions yet for this topic.</li>
                         )}
-                        {questions.map((question) => (
+                        {questions.filter((question) => question.in_evaluation).map((question) => (
                             <li key={question.id} className="py-3">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0">
@@ -737,32 +520,7 @@ export default function TopicEditor({
                                             {!question.choices.length && question.correct_answer && ` · correct: ${question.correct_answer}`}
                                         </p>
                                     </div>
-                                    <div className="flex shrink-0 items-center gap-3 text-xs">
-                                        <button
-                                            type="button"
-                                            onClick={() => toggleEvaluation(question)}
-                                            className={`inline-flex items-center gap-1 font-bold hover:underline ${question.in_evaluation ? 'text-primary-dark' : 'text-muted'}`}
-                                        >
-                                            {question.in_evaluation ? (
-                                                <>
-                                                    <Check size={14} aria-hidden="true" /> in evaluation
-                                                </>
-                                            ) : (
-                                                'add to evaluation'
-                                            )}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                if (window.confirm('Delete this question? Historical attempts keep their records.')) {
-                                                    router.delete(`/admin/questions/${question.id}`, { preserveScroll: true });
-                                                }
-                                            }}
-                                            className="font-semibold text-red-600 hover:underline"
-                                        >
-                                            Delete
-                                        </button>
-                                    </div>
+
                                 </div>
                             </li>
                         ))}

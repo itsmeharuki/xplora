@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CalculateTermGrade;
+use App\Actions\GenerateTermAssessment;
 use App\Actions\RecordTopicProgress;
 use App\Models\Term;
 use App\Models\Topic;
@@ -79,6 +81,9 @@ class TopicController extends Controller
                 'total' => $totalAll,
                 'percentage' => $totalAll > 0 ? (int) round(($completedAll / $totalAll) * 100) : 0,
             ],
+            'section_completion' => $term->sectionCompletion($user),
+            'term_grade' => collect(app(CalculateTermGrade::class)->handle(collect([$user]))->get($user->id))->firstWhere('term_id', $term->id),
+            'exam_needs_generation' => $assessment?->source_hash !== GenerateTermAssessment::sourceHash($term),
             'filters' => ['search' => $search],
             'pagination' => [
                 'current_page' => $topics->currentPage(),

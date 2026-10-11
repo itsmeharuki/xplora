@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Teacher;
 
+use App\Actions\CalculateTermGrade;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\AssessmentAttempt;
@@ -87,7 +88,8 @@ class DashboardController extends Controller
                 ->get()
         );
 
-        $rows = $students->getCollection()->map(function (User $student) use ($progress, $evaluations, $assessments, $publishedTopics) {
+        $grades = app(CalculateTermGrade::class)->handle($students->getCollection());
+        $rows = $students->getCollection()->map(function (User $student) use ($progress, $evaluations, $assessments, $publishedTopics, $grades) {
             $stats = $progress->get($student->id);
             $eval = $evaluations->get($student->id);
             $assessment = $assessments->get($student->id);
@@ -95,6 +97,7 @@ class DashboardController extends Controller
 
             return [
                 'id' => $student->id,
+                'term_grades' => $grades->get($student->id, []),
                 'name' => $student->displayName(),
                 'username' => $student->username,
                 'avatar' => $student->avatar,

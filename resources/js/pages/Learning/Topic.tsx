@@ -2,6 +2,7 @@ import { CaretLeft, CaretRight, Check, Circle, Trophy } from '@phosphor-icons/re
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import MathText from '@/components/MathText';
+import GenerationStatus from '@/components/GenerationStatus';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
@@ -84,6 +85,14 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
     const [stage, setStage] = useState<Stage>(initialStage);
     const [localProgress, setLocalProgress] = useState<TopicProgressState>(progress);
     const [gameCompleted, setGameCompleted] = useState(progress.activity_completed);
+    const [generating, setGenerating] = useState<'activity' | 'evaluation' | null>(null);
+    const prepare = (kind: 'activity' | 'evaluation') => {
+        router.post(`${baseUrl}/${kind}/generate`, {}, {
+            preserveScroll: true,
+            onStart: () => setGenerating(kind),
+            onFinish: () => setGenerating(null),
+        });
+    };
 
     const sections = lesson?.sections ?? [];
 
@@ -603,7 +612,19 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                             </ul>
                         </Card>
 
-                        {evaluation && canTake && (
+                        {generating && <GenerationStatus label={generating === 'activity' ? 'Building your practice games…' : 'Preparing your topic quiz…'} />}
+                        {!activity && canTake && <Card>
+                            <CardTitle>Practice games</CardTitle>
+                            <p className="my-3 text-sm text-muted">Build a varied challenge for {topic.title}. No saved questions needed.</p>
+                            <Button loading={generating === 'activity'} disabled={generating !== null} onClick={() => prepare('activity')}>Start practice games</Button>
+                        </Card>}
+                        {(!evaluation || evaluation.question_count === 0) && canTake && <Card>
+                            <CardTitle>Topic assessment</CardTitle>
+                            <p className="my-3 text-sm text-muted">Your quiz is generated from this topic and graded automatically.</p>
+                            <Button loading={generating === 'evaluation'} disabled={generating !== null} onClick={() => prepare('evaluation')}>Start topic quiz</Button>
+                        </Card>}
+
+                        {evaluation && evaluation.question_count > 0 && canTake && (
                             <Card>
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                     <div>
@@ -617,12 +638,9 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                             <p className="mt-1 text-sm text-muted">{evaluation.instructions}</p>
                                         )}
                                     </div>
-                                    <Link
-                                        href={`${baseUrl}/evaluation`}
-                                        className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-dark px-6 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-primary-dark/90"
-                                    >
-                                        {localProgress.evaluation_completed ? 'Try again' : 'Start evaluation'}
-                                    </Link>
+                                    <Button loading={generating === 'evaluation'} disabled={generating !== null} onClick={() => prepare('evaluation')}>
+                                        {localProgress.evaluation_completed ? 'Try again' : 'Start topic quiz'}
+                                    </Button>
                                 </div>
                             </Card>
                         )}

@@ -187,23 +187,28 @@ class ModuleSweepTest extends TestCase
      | Module: assessment building
      * -------------------------------------------------------------*/
 
-    public function test_building_an_assessment_with_published_questions_succeeds(): void
+    public function test_building_an_automatic_final_exam_without_a_manual_form_succeeds(): void
     {
+        config()->set(['xplora.ai.enabled' => true, 'xplora.ai.api_key' => 'test',
+            'xplora.ai.base_url' => 'https://ai.example.test/v1', 'xplora.evaluation.questions_per_topic' => 1]);
+        Http::preventStrayRequests();
+        Http::fake(['ai.example.test/*' => Http::response(['choices' => [['message' => ['content' => json_encode(['questions' => [
+            ['type' => 'numeric', 'prompt' => 'Solve 2x + 3 = 17.', 'answer' => '7', 'explanation' => 'Subtract 3 then divide by 2.'],
+            ['type' => 'numeric', 'prompt' => 'Solve 3x - 2 = 19.', 'answer' => '7', 'explanation' => 'Add 2 then divide by 3.'],
+        ]])]]]])]);
         $term = $this->makeTerm();
         $topic = $this->makeTopic($term);
         $this->makeNumericQuestion($topic, '7');
 
         $this->actingAs($this->makeAdmin('root', Role::SystemAdmin));
 
-        $this->post("/admin/terms/{$term->id}/assessments", [
-            'title' => 'Term 1 exam',
-            'passing_score' => 60,
-        ])->assertSessionHas('success');
+        $this->post("/admin/terms/{$term->id}/assessments")->assertSessionHas('success');
 
         $assessment = Assessment::sole();
-        $this->assertSame('Term 1 exam', $assessment->title);
-        $this->assertSame(1, $assessment->questions()->count());
-        $this->assertSame(ContentStatus::Draft, $assessment->status);
+        $this->assertSame($term->name.' final exam', $assessment->title);
+        $this->assertSame(2, $assessment->questions()->count());
+        $this->assertSame(ContentStatus::Published, $assessment->status);
+        Http::assertSentCount(1);
     }
 
     public function test_building_an_assessment_with_no_published_questions_leaves_no_orphan(): void

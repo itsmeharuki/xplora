@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\GenerateTermAssessment;
 use App\Actions\RecordAuditLog;
-use App\Enums\ContentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Assessment;
 use App\Models\Term;
@@ -27,7 +26,7 @@ class AssessmentController extends Controller
 
         $search = trim((string) $request->query('search', ''));
 
-        $terms = Term::with(['assessments' => fn ($query) => $query->withCount('questions')])
+        $terms = Term::with(['assessments' => fn ($query) => $query->withCount('questions')->with('questions.choices')])
             ->orderBy('order')
             ->get();
 
@@ -62,6 +61,11 @@ class AssessmentController extends Controller
                     'status' => $assessment->status->value,
                     'passing_score' => $assessment->passing_score,
                     'questions_count' => $assessment->questions_count,
+                    'questions' => $assessment->questions->map(fn ($question) => [
+                        'id' => $question->id, 'prompt' => $question->prompt,
+                        'answer' => $question->correct_answer ?? $question->choices->firstWhere('is_correct', true)?->label,
+                        'explanation' => $question->explanation,
+                    ])->values(),
                 ])->values(),
             ])->values(),
             'filters' => ['search' => $search],
@@ -75,21 +79,10 @@ class AssessmentController extends Controller
     {
         $this->authorize('manage-content');
 
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:120'],
-            'passing_score' => ['required', 'integer', 'min:0', 'max:100'],
-        ]);
-
-        $assessment = app(GenerateTermAssessment::class)->handle($term, new Assessment([
-            'term_id' => $term->id,
-            'title' => $validated['title'],
-            'instructions' => 'Answer every question. Your score is calculated automatically.',
-            'passing_score' => $validated['passing_score'],
-            'status' => ContentStatus::Draft->value,
-        ]), force: true);
+        $assessment = app(GenerateTermAssessment::class)->handle($term);
 
         if ($assessment === null) {
-            throw ValidationException::withMessages(['questions' => 'Assessment generation could not finish for every published topic. Try again; AI can use the topic titles and objectives. Without AI, saved topic questions are required.']);
+            throw ValidationException::withMessages(['questions' => 'Final exam generation could not finish. Check the AI connection and retry. Every published topic needs a complete set of advanced questions.']);
         }
 
         $audit->handle($request->user(), 'assessment.created', 'assessment', $assessment->id, ['term' => $term->name]);

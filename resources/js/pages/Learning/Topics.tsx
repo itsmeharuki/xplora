@@ -1,6 +1,8 @@
 import { CaretRight, Check } from '@phosphor-icons/react';
-import { Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { Link, router, usePage, usePoll } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+import Button from '@/components/ui/Button';
+import GenerationStatus from '@/components/GenerationStatus';
 import Badge from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
 import Pagination from '@/components/ui/Pagination';
@@ -32,12 +34,18 @@ export default function Topics({
     filters,
     pagination,
     assessment,
+    section_completion,
+    exam_needs_generation,
+    term_grade,
 }: {
     term: { id: number; name: string; slug: string; description: string | null };
     topics: TopicRow[];
     summary: { completed: number; total: number; percentage: number };
     filters: { search?: string };
     pagination: { current_page: number; last_page: number; total: number };
+    section_completion: { completed: number; total: number; ready: boolean };
+    exam_needs_generation: boolean;
+    term_grade: { quiz_average: number | null; exam_score: number | null; grade: number | null; quiz_weight: number; exam_weight: number } | null;
     assessment: {
         lock_reason: string | null;
         id: number;
@@ -48,6 +56,20 @@ export default function Topics({
 }) {
     const canTake = usePage<SharedProps>().props.auth.user?.can_take_quizzes ?? true;
     const [search, setSearch] = useState(filters.search ?? '');
+    const [generating, setGenerating] = useState(false);
+    const requested = useRef(false);
+    usePoll(15000, { only: ['section_completion', 'assessment', 'exam_needs_generation', 'term_grade'] });
+    const prepareExam = () => router.post(`/learn/${term.slug}/final-exam/generate`, {}, {
+        preserveScroll: true,
+        onStart: () => setGenerating(true),
+        onFinish: () => setGenerating(false),
+    });
+    useEffect(() => {
+        if (canTake && section_completion.ready && exam_needs_generation && !requested.current) {
+            requested.current = true;
+            prepareExam();
+        }
+    }, [canTake, section_completion.ready, exam_needs_generation]);
 
     const onSearch = (value: string) => {
         setSearch(value);
@@ -165,7 +187,20 @@ export default function Topics({
                 </>
             )}
 
-            {assessment && canTake && (
+            {canTake && <Card className="mt-8">
+                <h2 className="text-lg font-bold text-ink">Section final exam</h2>
+                <p className="mt-2 text-sm text-muted">{section_completion.completed} of {section_completion.total} students have completed this term. The exam unlocks for your section when everyone finishes.</p>
+                <p className="mt-2 text-sm text-muted">Twice as many questions per topic as the quizzes, with multi-step reasoning and application problems.</p>
+                {generating && <GenerationStatus label="Preparing your section’s final exam…" />}
+                {section_completion.ready && exam_needs_generation && !generating && <Button className="mt-3" onClick={prepareExam}>Retry exam generation</Button>}
+                {term_grade && <div className="mt-4 rounded-xl bg-canvas p-4 text-sm">
+                    <p>Quiz average: {term_grade.quiz_average ?? 'Pending'}{term_grade.quiz_average !== null && '%'} · Final exam: {term_grade.exam_score ?? 'Pending'}{term_grade.exam_score !== null && '%'}</p>
+                    <p className="mt-1 font-bold">Term grade: {term_grade.grade === null ? 'Pending all quizzes and final exam' : `${term_grade.grade}%`}</p>
+                    <p className="mt-1 text-xs text-muted">{term_grade.quiz_weight}% quiz average + {term_grade.exam_weight}% final exam. Uses the latest submitted attempt per quiz and exam.</p>
+                </div>}
+            </Card>}
+
+            {assessment && canTake && !exam_needs_generation && (
                 <div className="mt-8">
                     <Card className="border-accent/50 bg-accent/10">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -188,7 +223,7 @@ export default function Topics({
                                 href={`/assessments/${assessment.id}`}
                                 className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-dark px-6 py-3 text-sm font-bold text-white shadow-soft hover:bg-primary-dark/90 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                {assessment.lock_reason ? 'Assessment locked' : assessment.last_result ? 'Retake assessment' : 'Take assessment'}
+                                {assessment.lock_reason ? 'Final exam locked' : assessment.last_result ? 'Retake final exam' : 'Take final exam'}
                             </Link>
                         </div>
                     </Card>

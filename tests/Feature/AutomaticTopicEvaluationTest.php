@@ -62,7 +62,11 @@ class AutomaticTopicEvaluationTest extends TestCase
 
     public function test_creating_a_topic_automatically_creates_twenty_questions_and_a_term_assessment_without_a_lesson(): void
     {
-        Http::fake(['ai.example.test/*' => Http::response($this->response($this->questions()))]);
+        Http::fake(['ai.example.test/*' => fn ($request) => Http::response($this->response(
+            str_contains($request['messages'][0]['content'], 'FINAL EXAM')
+                ? [...$this->questions('Advanced A: '), ...$this->questions('Advanced B: ')]
+                : $this->questions()
+        ))]);
         $term = $this->makeTerm();
         $this->actingAs(User::factory()->contentAdmin()->create());
 
@@ -74,8 +78,8 @@ class AutomaticTopicEvaluationTest extends TestCase
         $this->assertCount(20, $evaluation->questions()->get());
         $this->assertSame(0, $topic->questions()->count());
         $this->assertNull($topic->lesson()->first());
-        $this->assertSame(20, Assessment::sole()->questions()->count());
-        Http::assertSentCount(1);
+        $this->assertSame(40, Assessment::sole()->questions()->count());
+        Http::assertSentCount(2);
         Http::assertSent(fn ($request): bool => str_contains($request['messages'][1]['content'], 'Linear equations')
             && str_contains($request['messages'][1]['content'], 'Solve one-step equations.')
             && $request['max_tokens'] >= 6000);
@@ -84,8 +88,8 @@ class AutomaticTopicEvaluationTest extends TestCase
             ->has('questions', 20)->where('evaluation.questions_count', 20)
             ->where('evaluation.generator', 'ai')->where('evaluation.is_current', true));
         $this->put("/admin/topics/{$topic->id}", $this->topicPayload($term->id))->assertRedirect();
-        Http::assertSentCount(1);
-        $this->assertDatabaseCount('questions', 20);
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('questions', 60);
     }
 
     public function test_evaluation_prompts_follow_question_order_when_selecting_only_prompts(): void
@@ -244,7 +248,7 @@ class AutomaticTopicEvaluationTest extends TestCase
         $this->assertSame('published', $topic->evaluations()->sole()->status->value);
         $this->actingAs($this->unlockTermsFor(User::factory()->create()))
             ->get("/learn/{$term->slug}/{$topic->slug}/evaluation")->assertOk();
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
     }
 
     public function test_students_cannot_trigger_automatic_question_generation(): void
