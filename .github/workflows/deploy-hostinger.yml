@@ -1,0 +1,125 @@
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostinger-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HOSTINGER_HOST: ${{ secrets.HOSTINGER_HOST }}
+      HOSTINGER_USERNAME: ${{ secrets.HOSTINGER_USERNAME }}
+      HOSTINGER_PORT: ${{ secrets.HOSTINGER_PORT || '65002' }}
+      HOSTINGER_DOMAIN_PATH: ${{ secrets.HOSTINGER_DOMAIN_PATH }}
+      HOSTINGER_PHP_BIN: ${{ vars.HOSTINGER_PHP_BIN || 'php' }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Configure SSH
+        env:
+          HOSTINGER_SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          HOSTINGER_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in HOSTINGER_HOST HOSTINGER_USERNAME HOSTINGER_DOMAIN_PATH HOSTINGER_SSH_KEY HOSTINGER_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Add the ${name} repository secret in Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+
+          [[ "$HOSTINGER_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          [[ "$HOSTINGER_USERNAME" =~ ^[a-zA-Z0-9_]+$ ]]
+          [[ "$HOSTINGER_PORT" =~ ^[0-9]{1,5}$ ]]
+          (( 10#$HOSTINGER_PORT > 0 && 10#$HOSTINGER_PORT <= 65535 ))
+          [[ "$HOSTINGER_DOMAIN_PATH" =~ ^/home/[a-zA-Z0-9_]+/domains/[a-zA-Z0-9.-]+$ ]]
+
+          install -d -m 700 "$RUNNER_TEMP/hostinger-ssh"
+          printf '%s\n' "$HOSTINGER_SSH_KEY" > "$RUNNER_TEMP/hostinger-ssh/key"
+          printf '%s\n' "$HOSTINGER_KNOWN_HOSTS" > "$RUNNER_TEMP/hostinger-ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/hostinger-ssh/"*
+          ssh-keygen -y -f "$RUNNER_TEMP/hostinger-ssh/key" > /dev/null
+
+          cat > "$RUNNER_TEMP/hostinger-ssh/config" <<EOF
+          Host hostinger-deploy
+            HostName $HOSTINGER_HOST
+            User $HOSTINGER_USERNAME
+            Port $HOSTINGER_PORT
+            IdentityFile $RUNNER_TEMP/hostinger-ssh/key
+            UserKnownHostsFile $RUNNER_TEMP/hostinger-ssh/known_hosts
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 30
+          EOF
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, curl, dom, fileinfo, mbstring, pdo_mysql, xml
+          tools: composer:v2
+          coverage: none
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Build production files
+        run: |
+          composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader --no-scripts
+          npm ci --no-audit --no-fund
+          npm run build
+          tar --exclude='bootstrap/cache/*.php' \
+            --exclude='public/hot' --exclude='public/storage' \
+            --exclude='public/fonts-manifest.dev.json' \
+            -czf "$RUNNER_TEMP/xplora-release.tar.gz" \
+            app artisan bootstrap config database/migrations public resources routes vendor composer.json composer.lock
+
+      - name: Upload and deploy
+        env:
+          # Used only to initialize xplora/shared/.env; subsequent pushes preserve that file.
+          HOSTINGER_ENV: ${{ secrets.HOSTINGER_ENV }}
+        run: |
+          set -euo pipefail
+          release_id="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          incoming="$HOSTINGER_DOMAIN_PATH/xplora/incoming"
+          ssh_config="$RUNNER_TEMP/hostinger-ssh/config"
+
+          printf -v prepare_command 'umask 077; mkdir -p %q' "$incoming"
+          ssh -F "$ssh_config" hostinger-deploy "$prepare_command"
+          scp -F "$ssh_config" "$RUNNER_TEMP/xplora-release.tar.gz" \
+            "hostinger-deploy:$incoming/$release_id.tar.gz"
+          scp -F "$ssh_config" scripts/deploy-hostinger.sh \
+            "hostinger-deploy:$incoming/$release_id.sh"
+
+          if [[ -n "$HOSTINGER_ENV" ]]; then
+            umask 077
+            printf '%s\n' "$HOSTINGER_ENV" > "$RUNNER_TEMP/hostinger-ssh/production.env"
+            scp -F "$ssh_config" "$RUNNER_TEMP/hostinger-ssh/production.env" \
+              "hostinger-deploy:$incoming/$release_id.env"
+          fi
+
+          printf -v deploy_command 'bash %q %q %q %q' \
+            "$incoming/$release_id.sh" "$HOSTINGER_DOMAIN_PATH" "$release_id" "$HOSTINGER_PHP_BIN"
+          ssh -F "$ssh_config" hostinger-deploy "$deploy_command"
+
+      - name: Remove runner credentials
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/hostinger-ssh"
