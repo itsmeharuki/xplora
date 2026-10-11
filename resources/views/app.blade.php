@@ -6,6 +6,7 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <link rel="icon" href="{{ asset('mascot.jpg') }}" type="image/jpeg">
         <title>{{ $title ?? config('app.name', 'Xplora') }}</title>
+        @fonts
         @vite(['resources/css/app.css', 'resources/js/app.tsx'])
         @inertiaHead
     </head>

@@ -157,7 +157,7 @@ export default function Users({
                             required
                         />
                         <Button type="submit" className="gap-2">
-                            <Plus size={16} weight="bold" aria-hidden="true" />
+                            <Plus size={16} weight="duotone" aria-hidden="true" />
                             Create teacher
                         </Button>
                     </form>
@@ -222,7 +222,7 @@ export default function Users({
                             required
                         />
                         <Button type="submit" variant="secondary" className="gap-2">
-                            <Plus size={16} weight="bold" aria-hidden="true" />
+                            <Plus size={16} weight="duotone" aria-hidden="true" />
                             Add section
                         </Button>
                     </form>

@@ -12,6 +12,7 @@ import {
 } from '@phosphor-icons/react';
 import { Link, usePage } from '@inertiajs/react';
 import Avatar from '@/components/ui/Avatar';
+import StudyDoodle from '@/components/StudyDoodle';
 import Badge from '@/components/ui/Badge';
 import Card, { CardTitle } from '@/components/ui/Card';
 import ProgressBar from '@/components/ui/ProgressBar';
@@ -147,15 +148,16 @@ export default function Dashboard({
 
                 {/* Continue Learning — hero */}
                 <section aria-labelledby="continue-heading">
-                    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-dark via-primary to-primary-dark p-5 text-white shadow-soft sm:p-7">
+                    <div className="study-banner relative overflow-hidden rounded-3xl p-6 sm:p-8">
                         {/* Decorative shapes */}
                         <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10"
+                            className="float-doodle pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full border-2 border-dashed border-white/20 bg-white/10"
                         />
                         <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/10"
+                            className="float-doodle pointer-events-none absolute -bottom-16 right-24 h-32 w-32 rounded-3xl border-2 border-white/15 bg-accent/15"
+                            style={{ animationDelay: '-2.5s' }}
                         />
                         <div
                             aria-hidden="true"
@@ -164,14 +166,14 @@ export default function Dashboard({
 
                         <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
                             <div className="min-w-0 flex-1">
-                                <p className="text-xs font-bold uppercase tracking-wide text-white/75">
+                                <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-white/70">
                                     Continue learning
                                 </p>
                                 {continueTarget ? (
                                     <>
                                         <h2
                                             id="continue-heading"
-                                            className="mt-3 text-xl font-bold sm:text-2xl"
+                                            className="mt-3 text-2xl font-normal sm:text-3xl"
                                         >
                                             {continueTarget.topic.title}
                                         </h2>
@@ -202,17 +204,19 @@ export default function Dashboard({
                                             ? `/learn/${continueTarget.term.slug}/${continueTarget.topic.slug}`
                                             : '/learn'
                                     }
-                                    className="group mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-white px-6 py-3 text-sm font-bold text-primary-dark shadow-soft transition hover:bg-white/90 focus-visible:outline-white"
+                                    className="action-control group mt-5 bg-white py-3 text-primary-dark shadow-card hover:bg-primary-light focus-visible:outline-white"
                                 >
                                     {continueTarget ? 'Continue' : 'Browse topics'}
                                     <ArrowRight
                                         size={16}
-                                        weight="bold"
+                                        weight="duotone"
                                         aria-hidden="true"
                                         className="transition-transform duration-300 group-hover:translate-x-1"
                                     />
                                 </Link>
                             </div>
+
+                            <StudyDoodle className="hidden h-32 w-44 shrink-0 lg:block" />
 
                             {topicsTotal > 0 && (
                                 <ProgressRing
@@ -223,7 +227,7 @@ export default function Dashboard({
                                     className="self-center sm:self-auto"
                                     trackClassName="stroke-white/20"
                                 >
-                                    <span className="text-2xl font-bold leading-none">{overall}%</span>
+                                    <span className="font-sans text-2xl font-bold leading-none tabular-nums">{overall}%</span>
                                     <span className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-white/75">
                                         Complete
                                     </span>
@@ -235,7 +239,7 @@ export default function Dashboard({
 
                 {/* At-a-glance metrics */}
                 <section aria-label="Learning at a glance">
-                    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    <div className="stagger-enter grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                         <StatCard
                             icon={BookOpen}
                             value={topicsTotal > 0 ? `${topicsCompleted}/${topicsTotal}` : '0'}
@@ -267,7 +271,7 @@ export default function Dashboard({
                     </div>
                 </section>
 
-                <div className="grid gap-6 lg:grid-cols-5">
+                <div className="stagger-enter grid gap-6 lg:grid-cols-5">
                     {/* Your progress */}
                     <section aria-labelledby="progress-heading" className="lg:col-span-3">
                         <Card className="h-full">
@@ -301,7 +305,7 @@ export default function Dashboard({
                                             </span>
                                             <CaretRight
                                                 size={16}
-                                                weight="bold"
+                                                weight="duotone"
                                                 aria-hidden="true"
                                                 className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
                                             />
@@ -346,7 +350,7 @@ export default function Dashboard({
                                                         >
                                                             <ArrowClockwise
                                                                 size={18}
-                                                                weight="bold"
+                                                                weight="duotone"
                                                                 aria-hidden="true"
                                                             />
                                                         </span>
@@ -368,7 +372,7 @@ export default function Dashboard({
                                                         </span>
                                                         <CaretRight
                                                             size={16}
-                                                            weight="bold"
+                                                            weight="duotone"
                                                             aria-hidden="true"
                                                             className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
                                                         />
@@ -396,7 +400,7 @@ export default function Dashboard({
                     </section>
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-2">
+                <div className="stagger-enter grid gap-6 lg:grid-cols-2">
                     {/* Recent activity */}
                     <section aria-labelledby="activity-heading">
                         <Card className="h-full">
@@ -429,7 +433,7 @@ export default function Dashboard({
                                                         meta.chip,
                                                     )}
                                                 >
-                                                    <Icon size={18} weight="bold" aria-hidden="true" />
+                                                    <Icon size={18} weight="duotone" aria-hidden="true" />
                                                 </span>
                                                 <div className="min-w-0 flex-1">
                                                     <p className="truncate text-sm font-semibold text-ink">
@@ -495,7 +499,7 @@ export default function Dashboard({
                                                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary-dark transition-transform duration-300 group-hover:scale-105">
                                                     <ClipboardText
                                                         size={20}
-                                                        weight="bold"
+                                                        weight="duotone"
                                                         aria-hidden="true"
                                                     />
                                                 </span>
@@ -516,7 +520,7 @@ export default function Dashboard({
                                                 </span>
                                                 <CaretRight
                                                     size={16}
-                                                    weight="bold"
+                                                    weight="duotone"
                                                     aria-hidden="true"
                                                     className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
                                                 />

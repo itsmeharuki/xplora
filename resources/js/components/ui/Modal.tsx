@@ -50,7 +50,7 @@ export default function Modal({
             <button
                 type="button"
                 aria-label="Close dialog"
-                className="absolute inset-0 z-0 bg-ink/40"
+                className="backdrop-enter absolute inset-0 z-0 bg-ink/40"
                 onClick={onCancel}
             />
             <div
@@ -58,7 +58,7 @@ export default function Modal({
                 aria-modal="true"
                 aria-label={title}
                 className={cn(
-                    'relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-soft page-enter',
+                    'surface-enter relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-line/80 bg-white p-6 shadow-soft',
                 )}
             >
                 <h2 className="text-lg font-bold text-ink">{title}</h2>

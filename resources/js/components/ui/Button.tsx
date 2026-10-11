@@ -8,12 +8,10 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const styles: Record<NonNullable<ButtonProps['variant']>, string> = {
-    primary:
-        'bg-primary-dark text-white shadow-soft hover:bg-primary-dark/90 active:translate-y-px',
-    secondary:
-        'bg-white text-primary-dark border border-primary-dark/25 hover:border-primary-dark/50 hover:bg-primary-light/50',
+    primary: 'action-primary',
+    secondary: 'action-secondary',
     ghost: 'bg-transparent text-ink hover:bg-primary-light',
-    accent: 'bg-accent text-ink shadow-soft hover:brightness-105 active:translate-y-px',
+    accent: 'bg-accent text-ink shadow-card enabled:hover:brightness-105',
     danger: 'bg-red-600 text-white hover:bg-red-700',
 };
 
@@ -32,7 +30,7 @@ export default function Button({
             type={type}
             disabled={disabled || loading}
             className={cn(
-                'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold transition',
+                'action-control',
                 'disabled:cursor-not-allowed disabled:opacity-60',
                 styles[variant],
                 block && 'w-full',

@@ -101,7 +101,7 @@ export default function Register({
                     />
                 </div>
 
-                <div className="rounded-2xl border border-line bg-canvas p-4 sm:p-5">
+                <div className="border-t-2 border-dashed border-primary-dark/20 pt-5">
                     <p className="text-xs font-bold uppercase tracking-wide text-primary-dark">
                         Your class
                     </p>

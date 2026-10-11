@@ -27,7 +27,7 @@ export function EmptyState({
         >
             <div
                 aria-hidden="true"
-                className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary-light text-primary-dark"
+                className="doodle-sticker mb-5 h-16 w-16 -rotate-6 bg-primary-light"
             >
                 <Icon size={32} />
             </div>

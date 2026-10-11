@@ -167,7 +167,7 @@ export default function QuestionRunner({
                                     : 'border-line bg-white text-muted hover:border-primary/50',
                             )}
                         >
-                            {scratchOpen ? <X size={14} weight="bold" /> : <PencilSimple size={14} weight="bold" />}
+                            {scratchOpen ? <X size={14} weight="duotone" /> : <PencilSimple size={14} weight="duotone" />}
                             {scratchOpen ? 'Hide notes' : 'Notes'}
                         </button>
                     </div>

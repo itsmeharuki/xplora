@@ -156,7 +156,7 @@ export default function Dashboard({
                 </header>
 
                 <section aria-label="Class at a glance">
-                    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    <div className="stagger-enter grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                         <StatCard
                             icon={CalendarBlank}
                             value={summary.sections}
@@ -209,7 +209,7 @@ export default function Dashboard({
                     </section>
                 )}
 
-                <div className="grid gap-6 lg:grid-cols-5">
+                <div className="stagger-enter grid gap-6 lg:grid-cols-5">
                     {/* Students */}
                     {/* min-w-0: grid items default to a content-based minimum — a
                         long display name would otherwise widen the whole column. */}
@@ -310,7 +310,7 @@ export default function Dashboard({
                                                     </span>
                                                     <CaretRight
                                                         size={16}
-                                                        weight="bold"
+                                                        weight="duotone"
                                                         aria-hidden="true"
                                                         className="hidden text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark sm:block"
                                                     />
@@ -394,7 +394,7 @@ export default function Dashboard({
                                                 </Badge>
                                                 <CaretRight
                                                     size={16}
-                                                    weight="bold"
+                                                    weight="duotone"
                                                     aria-hidden="true"
                                                     className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
                                                 />

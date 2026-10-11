@@ -281,7 +281,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                 aria-current={stage === item ? 'step' : undefined}
                                 title={open ? undefined : 'Finish reading the lesson first'}
                                 className={cn(
-                                    'rounded-full px-4 py-1.5 text-xs font-bold capitalize transition',
+                                    'rounded-xl px-4 py-2 text-xs font-semibold capitalize transition',
                                     !open && 'cursor-not-allowed border border-line bg-white text-muted/50',
                                     open &&
                                         (stage === item
@@ -396,7 +396,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                                             )}
                                                         >
                                                             {read && index !== step ? (
-                                                                <Check size={12} weight="bold" aria-hidden="true" />
+                                                                <Check size={12} weight="duotone" aria-hidden="true" />
                                                             ) : (
                                                                 index + 1
                                                             )}
@@ -433,7 +433,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                         >
                                             {stepReady ? (
                                                 <p className="flex items-center gap-2 text-sm font-semibold text-primary-dark">
-                                                    <Check size={16} weight="bold" aria-hidden="true" />
+                                                    <Check size={16} weight="duotone" aria-hidden="true" />
                                                     Section read — continue when you are ready.
                                                 </p>
                                             ) : (

@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 
 export function Logo({ className = '' }: { className?: string }) {
     return (
-        <Link href="/" aria-label="Xplora home" className="shrink-0">
+        <Link href="/" aria-label="Xplora home" className="group shrink-0 rounded-xl">
             <div className={`flex items-center gap-2.5 ${className}`}>
                 <img
                     src="/mascot.jpg"
@@ -10,9 +10,9 @@ export function Logo({ className = '' }: { className?: string }) {
                     aria-hidden="true"
                     width={40}
                     height={40}
-                    className="h-10 w-10 rounded-xl border border-line bg-white shadow-soft"
+                    className="mascot-mark h-10 w-10 rounded-xl border border-primary-dark/20 bg-white object-cover shadow-card group-hover:border-primary-dark/40"
                 />
-                <span className="text-lg font-bold tracking-tight text-primary-dark">
+                <span className="font-sans text-xl font-bold tracking-tight text-primary-dark">
                     Xplora
                 </span>
             </div>

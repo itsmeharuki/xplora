@@ -1,3 +1,4 @@
+import { CaretDown } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 
@@ -12,7 +13,7 @@ function FieldWrapper({ label, error, hint, className, children, htmlFor }: Fiel
     return (
         <div className={cn('w-full', className)}>
             {label && (
-                <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-ink">
+                <label htmlFor={htmlFor} className="mb-2 block text-sm font-medium text-ink">
                     {label}
                 </label>
             )}
@@ -29,7 +30,7 @@ function FieldWrapper({ label, error, hint, className, children, htmlFor }: Fiel
 }
 
 const controlClass =
-    'w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm text-ink placeholder:text-muted/70 transition focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-gray-50';
+    'w-full rounded-2xl border border-primary-dark/20 bg-white/80 px-4 py-3 text-base text-ink placeholder:text-muted/70 transition hover:border-primary-dark/40 focus:border-primary-dark/60 focus:bg-white focus:outline-none focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:bg-gray-50 sm:text-sm';
 
 export function Input({
     label,
@@ -76,9 +77,12 @@ export function Select({
 }: SelectHTMLAttributes<HTMLSelectElement> & FieldProps) {
     return (
         <FieldWrapper label={label} error={error} hint={hint} className={className} htmlFor={id}>
-            <select id={id} className={cn(controlClass, 'appearance-none', error && 'border-red-400')} {...props}>
-                {children}
-            </select>
+            <div className="relative">
+                <select id={id} className={cn(controlClass, 'appearance-none pr-10', error && 'border-red-400')} {...props}>
+                    {children}
+                </select>
+                <CaretDown size={16} aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted" />
+            </div>
         </FieldWrapper>
     );
 }

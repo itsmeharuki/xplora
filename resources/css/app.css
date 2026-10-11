@@ -5,12 +5,13 @@
 @source '../**/*.tsx';
 
 @theme {
-    --font-sans: 'Fredoka', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Anthropic Serif', Georgia, 'Times New Roman', serif;
+    --font-heading: var(--font-sans);
+    --font-mono: 'Anthropic Mono', ui-monospace, monospace;
 
     /* Equations and expressions get textbook-style serif type so math
        reads as math, not as more prose to skim past. */
-    --font-math: Cambria, 'STIX Two Math', 'Times New Roman', Georgia, serif;
+    --font-math: 'Anthropic Serif', Cambria, 'Times New Roman', serif;
 
     --color-primary: #2fbf71;
     --color-primary-dark: #146b45;
@@ -21,8 +22,16 @@
     --color-muted: #6b7280;
     --color-line: #e5e7eb;
 
-    --shadow-soft: 0 10px 30px -12px rgb(20 107 69 / 0.18);
-    --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -16px rgb(16 24 40 / 0.18);
+    --radius-xl: 1rem;
+    --radius-2xl: 1.25rem;
+    --radius-3xl: 1.75rem;
+
+    --shadow-soft: 4px 6px 0 rgb(20 107 69 / 0.2), 0 12px 24px -14px rgb(20 107 69 / 0.16);
+    --shadow-card: 3px 4px 0 rgb(20 107 69 / 0.13);
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.4;
+    --default-transition-duration: 200ms;
+    --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @layer base {
@@ -32,8 +41,8 @@
 
     body {
         @apply bg-canvas text-ink antialiased;
-        /* Tighter, cohesive tracking — Fredoka reads premium when letters sit close. */
-        letter-spacing: -0.011em;
+        letter-spacing: -0.005em;
+        line-height: 1.6;
     }
 
     h1,
@@ -42,11 +51,48 @@
     h4,
     h5,
     h6 {
-        letter-spacing: -0.022em;
+        font-family: var(--font-heading);
+        letter-spacing: -0.03em;
+        text-wrap: balance;
+    }
+
+    p {
+        text-wrap: pretty;
+    }
+
+    button:not(:disabled),
+    [role='button']:not([aria-disabled='true']),
+    summary {
+        cursor: pointer;
+    }
+
+    input,
+    select,
+    textarea {
+        accent-color: var(--color-primary-dark);
+    }
+
+    ::selection {
+        background: var(--color-primary-light);
+        color: var(--color-primary-dark);
+    }
+
+    th {
+        background-color: color-mix(in srgb, var(--color-canvas) 80%, white);
+        font-weight: 600;
+        padding-block: 0.875rem;
+    }
+
+    tbody tr {
+        transition: background-color 200ms ease;
+    }
+
+    tbody tr:hover {
+        background-color: color-mix(in srgb, var(--color-canvas) 65%, transparent);
     }
 
     :focus-visible {
-        @apply outline-2 outline-offset-2 outline-primary-dark;
+        @apply outline-2 outline-offset-4 outline-primary-dark;
     }
 
     /* Browsers default a fieldset to `min-width: min-content`, which stops
@@ -61,7 +107,10 @@
         *::before,
         *::after {
             animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            animation-delay: 0ms !important;
             transition-duration: 0.01ms !important;
+            transition-delay: 0ms !important;
             scroll-behavior: auto !important;
         }
     }
@@ -70,24 +119,440 @@
 @utility grid-paper {
     background-color: var(--color-canvas);
     background-image:
-        linear-gradient(to right, rgb(20 107 69 / 0.05) 1px, transparent 1px),
-        linear-gradient(to bottom, rgb(20 107 69 / 0.05) 1px, transparent 1px);
-    background-size: 32px 32px;
+        radial-gradient(ellipse at 10% 0%, rgb(47 191 113 / 0.05), transparent 45%),
+        radial-gradient(rgb(20 107 69 / 0.12) 0.8px, transparent 0.8px);
+    background-size: 100% 100%, 24px 24px;
+}
+
+@utility whiteboard-surface {
+    background-color: #fdfefd;
+    background-image:
+        radial-gradient(ellipse at 0% 30%, rgb(47 191 113 / 0.04), transparent 45%),
+        radial-gradient(ellipse at 100% 70%, rgb(244 197 66 / 0.035), transparent 40%);
+}
+
+@utility whiteboard-hero {
+    &::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 12px;
+        border: 2px solid rgb(20 107 69 / 0.09);
+        border-radius: 32px 38px 30px 36px;
+        box-shadow: inset 0 0 0 5px rgb(20 107 69 / 0.018);
+        background-image:
+            radial-gradient(ellipse at 20% 15%, rgb(47 191 113 / 0.045), transparent 30%),
+            radial-gradient(ellipse at 85% 80%, rgb(244 197 66 / 0.055), transparent 28%);
+        pointer-events: none;
+    }
+}
+
+@utility whiteboard-doodles {
+    mask-image: radial-gradient(ellipse at 50% 48%, transparent 15%, rgb(0 0 0 / 0.25) 38%, black 72%);
+}
+
+@utility workspace-doodles {
+    &.whiteboard-doodles {
+        opacity: 0.55;
+        mask-image: radial-gradient(ellipse at 50% 45%, transparent 25%, rgb(0 0 0 / 0.2) 50%, black 85%);
+    }
+}
+
+@utility auth-doodles {
+    &.whiteboard-doodles {
+        opacity: 0.75;
+        mask-image: radial-gradient(ellipse at 50% 45%, transparent 30%, rgb(0 0 0 / 0.15) 55%, black 85%);
+
+        @media (width < 640px) {
+            opacity: 0.45;
+            mask-image: radial-gradient(ellipse at 50% 48%, transparent 45%, rgb(0 0 0 / 0.15) 70%, black 100%);
+        }
+    }
+}
+
+@utility cartoon-workspace {
+    & .playful-card {
+        border-radius: 24px 28px 26px 22px;
+    }
+
+    & main h1 {
+        position: relative;
+        width: fit-content;
+        max-width: 100%;
+        padding-bottom: 0.5rem;
+
+        &::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: min(140px, 75%);
+            height: 4px;
+            border-radius: 50%;
+            background: var(--color-accent);
+            rotate: -2deg;
+            pointer-events: none;
+        }
+    }
+}
+
+@utility nav-sticker {
+    transition: rotate 250ms, scale 250ms;
+
+    .group:hover & {
+        rotate: -10deg;
+        scale: 1.12;
+    }
+
+    [aria-current='page'] & {
+        animation: sticker-pop 550ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+    }
+}
+
+@utility stat-sticker {
+    border-radius: 42% 48% 40% 46%;
+    rotate: -4deg;
+    transition: rotate 300ms, scale 300ms;
+
+    .group:hover & {
+        rotate: 7deg;
+        scale: 1.08;
+    }
+}
+
+@utility stat-figure {
+    transform-origin: left center;
+    animation: sticker-pop 600ms 120ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+@utility auth-form-stage {
+    & form > * {
+        animation: field-enter 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+
+    & form > :nth-child(2) {
+        animation-delay: 80ms;
+    }
+
+    & form > :nth-child(3) {
+        animation-delay: 160ms;
+    }
+
+    & form > :nth-child(4) {
+        animation-delay: 240ms;
+    }
+
+    & :is(input:not([type='checkbox']), select, textarea) {
+        border-width: 2px;
+        box-shadow: 2px 3px 0 rgb(20 107 69 / 0.09);
+        transition: border-color 200ms, background-color 200ms, box-shadow 250ms, translate 250ms;
+
+        &:focus {
+            translate: 0 -1px;
+            box-shadow: 3px 5px 0 rgb(20 107 69 / 0.15), 0 0 0 4px rgb(47 191 113 / 0.1);
+        }
+    }
+}
+
+@utility board-doodle {
+    position: absolute;
+    color: var(--color-primary-dark);
+    opacity: 0.55;
+    filter: blur(0.7px);
+    animation: board-drift 14s ease-in-out infinite;
+
+    &:nth-child(2n) {
+        animation-duration: 18s;
+        animation-delay: -5s;
+        animation-direction: reverse;
+    }
+
+    &:nth-child(3n) {
+        animation-duration: 16s;
+        animation-delay: -9s;
+    }
+
+    &:nth-child(4n) {
+        animation-delay: -3s;
+    }
+
+    @media (width < 640px) {
+        opacity: 0.4;
+    }
+}
+
+@utility marker-underline {
+    stroke-dasharray: 610;
+    animation: marker-draw 1.2s 150ms ease-out backwards;
+}
+
+@utility action-control {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-6 py-2.5 text-sm font-semibold;
+    transition: background-color 200ms, border-color 200ms, box-shadow 200ms, translate 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+
+    &:not(:disabled):hover {
+        translate: 0 -2px;
+    }
+
+    &:not(:disabled):active {
+        translate: 0 3px;
+        box-shadow: 0 1px 0 rgb(20 107 69 / 0.14);
+    }
+}
+
+@utility action-primary {
+    @apply border-2 border-primary-dark bg-primary-dark text-white;
+    box-shadow: 3px 5px 0 rgb(20 107 69 / 0.25);
+
+    &:not(:disabled):hover {
+        background-color: color-mix(in srgb, var(--color-primary-dark) 92%, black);
+        box-shadow: 4px 7px 0 rgb(20 107 69 / 0.22);
+    }
+
+    &:not(:disabled):active {
+        box-shadow: 0 1px 0 rgb(20 107 69 / 0.25);
+    }
+}
+
+@utility action-secondary {
+    @apply border-2 bg-white text-primary-dark shadow-card;
+    border-color: rgb(20 107 69 / 0.35);
+
+    &:not(:disabled):hover {
+        @apply border-primary-dark/30 bg-primary-light/40;
+    }
+}
+
+@utility icon-tile {
+    @apply inline-flex shrink-0 items-center justify-center rounded-2xl border-2 border-primary-dark/40 bg-primary-light text-primary-dark;
+    box-shadow: 3px 4px 0 rgb(20 107 69 / 0.18);
+    transition: rotate 300ms, scale 300ms;
+
+    .group:hover & {
+        rotate: -8deg;
+        scale: 1.08;
+    }
+}
+
+@utility playful-card {
+    @apply rounded-3xl border-2 bg-white shadow-card;
+    border-color: rgb(20 107 69 / 0.3);
+    transition: border-color 200ms, box-shadow 200ms, translate 300ms;
+}
+
+@utility paper-tape {
+    position: relative;
+
+    &::before {
+        content: '';
+        position: absolute;
+        z-index: 1;
+        top: -9px;
+        right: 22px;
+        width: 46px;
+        height: 18px;
+        rotate: 5deg;
+        border: 1px solid rgb(20 107 69 / 0.15);
+        background: rgb(244 197 66 / 0.45);
+        pointer-events: none;
+    }
+}
+
+@utility doodle-sticker {
+    @apply flex items-center justify-center border-2 border-primary-dark/50 bg-white text-primary-dark;
+    border-radius: 42% 48% 40% 46%;
+    box-shadow: 4px 5px 0 rgb(20 107 69 / 0.16);
+}
+
+@utility doodle-line {
+    stroke-dasharray: 180;
+    animation: doodle-line 900ms ease-out backwards;
+}
+
+@utility doodle-wave {
+    transform-box: fill-box;
+    transform-origin: bottom left;
+    animation: doodle-wave 4s ease-in-out infinite;
+}
+
+@utility float-doodle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: doodle-float 5s ease-in-out infinite;
+}
+
+@utility mascot-mark {
+    transition: border-color 200ms;
+
+    .group:hover & {
+        animation: mascot-wave 600ms ease-in-out;
+    }
+}
+
+@utility eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-dark;
+}
+
+@utility study-banner {
+    @apply border-2 border-primary-dark bg-primary-dark text-white shadow-soft;
+    background-image: radial-gradient(ellipse at 100% 0%, rgb(47 191 113 / 0.3), transparent 65%);
 }
 
 @utility page-enter {
-    /* Enter transition replayed on every Inertia navigation (the page
-       wrapper is keyed by URL, so it remounts and restarts this). */
-    animation: page-enter 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: page-enter 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@utility surface-enter {
+    animation: page-enter 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@utility backdrop-enter {
+    animation: backdrop-enter 0.2s ease-out backwards;
+}
+
+@utility stagger-enter {
+    & > * {
+        animation: page-enter 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+
+    & > :nth-child(2) {
+        animation-delay: 70ms;
+    }
+
+    & > :nth-child(3) {
+        animation-delay: 140ms;
+    }
+
+    & > :nth-child(n + 4) {
+        animation-delay: 210ms;
+    }
 }
 
 @keyframes page-enter {
     from {
         opacity: 0;
-        transform: translateY(16px);
+        transform: translateY(18px) scale(0.98);
+    }
+    65% {
+        opacity: 1;
+        transform: translateY(-3px) scale(1.005);
     }
     to {
         opacity: 1;
-        transform: translateY(0);
+        transform: none;
+    }
+}
+
+@keyframes backdrop-enter {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes doodle-float {
+    0%,
+    100% {
+        translate: 0 0;
+        rotate: -4deg;
+    }
+    50% {
+        translate: 0 -8px;
+        rotate: 4deg;
+    }
+}
+
+@keyframes mascot-wave {
+    20%,
+    60% {
+        rotate: -9deg;
+    }
+    40%,
+    80% {
+        rotate: 7deg;
+    }
+    100% {
+        rotate: 0deg;
+    }
+}
+
+@keyframes doodle-line {
+    from {
+        stroke-dashoffset: 180;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes doodle-wave {
+    0%,
+    75%,
+    100% {
+        rotate: 0deg;
+    }
+    80%,
+    90% {
+        rotate: -12deg;
+    }
+    85%,
+    95% {
+        rotate: 8deg;
+    }
+}
+
+@keyframes board-drift {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0) rotate(-5deg);
+        filter: blur(0.7px);
+    }
+    35% {
+        transform: translate3d(10px, -16px, 0) rotate(2deg);
+        filter: blur(1.6px);
+    }
+    70% {
+        transform: translate3d(-8px, 6px, 0) rotate(5deg);
+        filter: blur(1px);
+    }
+}
+
+@keyframes marker-draw {
+    from {
+        stroke-dashoffset: 610;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes sticker-pop {
+    from {
+        opacity: 0;
+        scale: 0.85;
+        rotate: -8deg;
+    }
+    65% {
+        opacity: 1;
+        scale: 1.05;
+        rotate: 3deg;
+    }
+    to {
+        opacity: 1;
+        scale: 1;
+        rotate: 0deg;
+    }
+}
+
+@keyframes field-enter {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
     }
 }

@@ -217,13 +217,13 @@ export default function DrawingPad({
                         active={tool === 'pen'}
                         label="Pen"
                         onClick={() => setTool('pen')}
-                        icon={<PencilSimple size={16} weight="bold" />}
+                        icon={<PencilSimple size={16} weight="duotone" />}
                     />
                     <ToolButton
                         active={tool === 'eraser'}
                         label="Eraser"
                         onClick={() => setTool('eraser')}
-                        icon={<Eraser size={16} weight="bold" />}
+                        icon={<Eraser size={16} weight="duotone" />}
                     />
                 </div>
 
@@ -277,7 +277,7 @@ export default function DrawingPad({
                         disabled={!canUndo || readOnly}
                         className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink transition hover:border-primary/50 disabled:opacity-40"
                     >
-                        <ArrowUUpLeft size={14} weight="bold" /> Undo
+                        <ArrowUUpLeft size={14} weight="duotone" /> Undo
                     </button>
                     <button
                         type="button"
@@ -285,7 +285,7 @@ export default function DrawingPad({
                         disabled={readOnly}
                         className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-red-600 transition hover:border-red-300 disabled:opacity-40"
                     >
-                        <Trash size={14} weight="bold" /> Clear
+                        <Trash size={14} weight="duotone" /> Clear
                     </button>
                 </div>
             </div>

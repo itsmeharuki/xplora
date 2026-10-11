@@ -210,7 +210,7 @@ export default function ActivityGame({
             <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2">
                     <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-[#8a6d00]">
-                        <Sparkle size={18} weight="bold" />
+                        <Sparkle size={18} weight="duotone" />
                     </span>
                     <div>
                         <h3 className="text-lg font-bold text-ink">{activity.title}</h3>

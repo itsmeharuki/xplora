@@ -173,7 +173,7 @@ export default function Students({
                                         </span>
                                         <CaretRight
                                             size={16}
-                                            weight="bold"
+                                            weight="duotone"
                                             aria-hidden="true"
                                             className="text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
                                         />

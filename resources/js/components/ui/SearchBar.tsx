@@ -42,7 +42,7 @@ export default function SearchBar({
                     onChange={(event) => onChange(event.target.value)}
                     placeholder={placeholder}
                     aria-label="Search"
-                    className="w-full rounded-2xl border border-line bg-white py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-muted/70 transition focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
+                    className="w-full rounded-2xl border border-primary-dark/20 bg-white/80 py-2.5 pl-9 pr-3 text-base text-ink placeholder:text-muted/70 transition hover:border-primary-dark/40 focus:border-primary-dark/60 focus:bg-white focus:outline-none focus:ring-4 focus:ring-primary/10 sm:text-sm"
                 />
             </div>
             <Button type="submit" variant="secondary" className="min-h-10 px-5 py-2">

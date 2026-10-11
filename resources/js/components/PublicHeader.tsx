@@ -22,7 +22,7 @@ export default function PublicHeader() {
     const url = usePage().url;
 
     return (
-        <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/90 backdrop-blur-md">
+        <header className="sticky top-0 z-40 isolate border-b border-line/70 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-canvas/95 before:backdrop-blur-md before:content-['']">
             <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr]">
                 <Logo />
 
@@ -37,10 +37,10 @@ export default function PublicHeader() {
                                 href={link.href}
                                 aria-current={active ? 'page' : undefined}
                                 className={cn(
-                                    'rounded-full px-4 py-2 text-sm font-semibold transition',
+                                    'rounded-xl border px-4 py-2 text-sm font-medium transition',
                                     active
-                                        ? 'bg-primary-light text-primary-dark'
-                                        : 'text-primary-dark hover:bg-primary-light',
+                                        ? '-rotate-2 border-primary-dark/20 bg-primary-light text-primary-dark shadow-card'
+                                        : 'border-transparent text-muted hover:bg-primary-light/50 hover:text-primary-dark',
                                 )}
                             >
                                 {link.label}

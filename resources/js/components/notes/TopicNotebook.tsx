@@ -51,7 +51,7 @@ export default function TopicNotebook({
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-light text-primary-dark">
-                        <Note size={22} weight="bold" />
+                        <Note size={22} weight="duotone" />
                     </span>
                     <div>
                         <CardTitle>My notebook</CardTitle>
@@ -75,11 +75,11 @@ export default function TopicNotebook({
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
                 <Button onClick={save} loading={saving} disabled={!dirty}>
-                    <FloppyDisk size={16} weight="bold" /> Save notebook
+                    <FloppyDisk size={16} weight="duotone" /> Save notebook
                 </Button>
                 {!dirty && (
                     <span className="inline-flex items-center gap-1 text-sm font-semibold text-primary-dark">
-                        <CheckCircle size={16} weight="bold" /> Up to date
+                        <CheckCircle size={16} weight="duotone" /> Up to date
                     </span>
                 )}
             </div>

@@ -39,24 +39,24 @@ export default function StatCard({
         <>
             <span
                 className={cn(
-                    'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-105',
+                    'stat-sticker flex h-11 w-11 shrink-0 items-center justify-center border-2 border-current/25 shadow-card',
                     tones[tone].icon,
                 )}
             >
-                <Icon size={22} weight="bold" aria-hidden="true" />
+                <Icon size={22} aria-hidden="true" />
             </span>
-            <span className="min-w-0">
-                <span className={cn('block text-xl font-bold leading-tight', tones[tone].value)}>
+            <span className="min-w-0 w-full sm:w-auto">
+                <span className={cn('stat-figure block font-sans text-2xl font-bold leading-tight tracking-tight tabular-nums', tones[tone].value)}>
                     {value}
                 </span>
-                <span className="block truncate text-xs font-semibold text-muted">{label}</span>
-                {hint && <span className="mt-0.5 block truncate text-xs text-muted/90">{hint}</span>}
+                <span className="mt-1 block text-xs font-medium leading-relaxed text-muted">{label}</span>
+                {hint && <span className="mt-0.5 block text-xs leading-relaxed text-muted/90">{hint}</span>}
             </span>
         </>
     );
 
     const classes = cn(
-        'group flex items-center gap-3 rounded-3xl border border-line bg-white p-4 shadow-card transition',
+        'playful-card paper-tape group flex flex-col items-start gap-3.5 p-4 sm:flex-row sm:items-center sm:p-5',
         href && 'hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-soft',
         className,
     );

@@ -50,7 +50,7 @@ export default function Contact() {
         <GuestLayout>
             <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
                 <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary-dark">
+                    <p className="eyebrow">
                         Contact
                     </p>
                     <h1 className="mt-3 text-3xl font-bold leading-tight text-ink sm:text-4xl">
@@ -58,12 +58,12 @@ export default function Contact() {
                     </h1>
                 </div>
 
-                <p className="max-w-3xl text-base leading-relaxed text-muted">
+                <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted">
                     Questions about a term, feedback on an evaluation, or just want to say hello? Drop a note
                     using the form below or write directly to the team.
                 </p>
 
-                <section className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <section className="stagger-enter mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                     {departments.map((department) => (
                         <div
                             key={department.name}
@@ -71,9 +71,9 @@ export default function Contact() {
                         >
                             <div
                                 aria-hidden="true"
-                                className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-light text-primary-dark shadow-soft"
+                                className="icon-tile mb-4 h-11 w-11"
                             >
-                                <EnvelopeSimple size={24} weight="bold" />
+                                <EnvelopeSimple size={24} weight="duotone" />
                             </div>
                             <h2 className="text-lg font-bold text-ink">{department.name}</h2>
                             <p className="mt-1 text-sm text-muted">{department.role}</p>
@@ -161,7 +161,7 @@ export default function Contact() {
                                     aria-hidden="true"
                                     className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary-dark transition group-open:rotate-180"
                                 >
-                                    <CaretDown size={12} weight="bold" />
+                                    <CaretDown size={12} weight="duotone" />
                                 </span>
                             </summary>
                             <p className="px-5 pb-4 text-sm leading-relaxed text-muted">{item.answer}</p>

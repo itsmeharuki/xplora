@@ -10,7 +10,7 @@ export default function Card({ children, padded = true, className, ...props }: C
     return (
         <div
             className={cn(
-                'rounded-3xl border border-line bg-white shadow-card',
+                'playful-card',
                 padded && 'p-5 sm:p-6',
                 className,
             )}
@@ -31,7 +31,7 @@ export function CardTitle({
     id?: string;
 }) {
     return (
-        <h2 id={id} className={cn('text-lg font-bold text-ink', className)}>
+        <h2 id={id} className={cn('text-lg font-medium text-ink sm:text-xl', className)}>
             {children}
         </h2>
     );

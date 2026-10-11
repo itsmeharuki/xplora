@@ -85,7 +85,7 @@ export default function Dashboard({
                 A snapshot of your curriculum and the latest changes made by your team.
             </p>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+            <div className="stagger-enter grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
                 {cards.map((card) => (
                     <StatCard
                         key={card.label}
@@ -105,7 +105,7 @@ export default function Dashboard({
                     className="group mt-4 flex items-center gap-3 rounded-3xl border border-accent/40 bg-accent/10 px-4 py-3.5 transition hover:-translate-y-0.5 hover:shadow-card"
                 >
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent/30 text-[#8a6d00]">
-                        <PencilSimple size={20} weight="bold" aria-hidden="true" />
+                        <PencilSimple size={20} weight="duotone" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
                         <span className="block text-sm font-bold text-ink">
@@ -122,25 +122,25 @@ export default function Dashboard({
                 </Link>
             )}
 
-            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <div className="stagger-enter mt-6 grid gap-6 lg:grid-cols-2">
                 <Card>
                     <CardTitle>Quick actions</CardTitle>
                     <div className="mt-4 flex flex-wrap gap-3">
                         <Link href="/admin/terms">
                             <Button className="gap-2">
-                                <Plus size={16} weight="bold" aria-hidden="true" />
+                                <Plus size={16} weight="duotone" aria-hidden="true" />
                                 Add term
                             </Button>
                         </Link>
                         <Link href="/admin/topics">
                             <Button variant="secondary" className="gap-2">
-                                <Notebook size={16} weight="bold" aria-hidden="true" />
+                                <Notebook size={16} weight="duotone" aria-hidden="true" />
                                 Manage topics
                             </Button>
                         </Link>
                         <Link href="/admin/assessments">
                             <Button variant="secondary" className="gap-2">
-                                <ClipboardText size={16} weight="bold" aria-hidden="true" />
+                                <ClipboardText size={16} weight="duotone" aria-hidden="true" />
                                 Assessments
                             </Button>
                         </Link>
@@ -173,7 +173,7 @@ export default function Dashboard({
                                                 style.chip,
                                             )}
                                         >
-                                            <Icon size={18} weight="bold" aria-hidden="true" />
+                                            <Icon size={18} weight="duotone" aria-hidden="true" />
                                         </span>
                                         <span className="min-w-0 flex-1">
                                             <span className="block truncate text-sm font-semibold text-ink">

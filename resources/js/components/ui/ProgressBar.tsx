@@ -55,7 +55,7 @@ export default function ProgressBar({
             {(label || showValue) && (
                 <div className="mb-1.5 flex items-center justify-between text-sm">
                     {label && <span className="font-medium text-ink">{label}</span>}
-                    {showValue && <span className="font-semibold text-primary-dark">{clamped}%</span>}
+                    {showValue && <span className="text-xs font-semibold tabular-nums text-primary-dark">{clamped}%</span>}
                 </div>
             )}
             <div
@@ -64,7 +64,7 @@ export default function ProgressBar({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-label={label ?? 'Progress'}
-                className="h-2.5 w-full overflow-hidden rounded-full bg-primary-light"
+                className="h-2 w-full overflow-hidden rounded-full bg-primary-light/70"
             >
                 <div
                     className={cn(

@@ -54,7 +54,7 @@ export default function QuestionRenderer({
                                         selected ? 'border-primary bg-primary text-white' : 'border-line text-muted',
                                     )}
                                 >
-                                    {selected ? <Check aria-hidden="true" size={16} weight="bold" /> : LETTERS[position] ?? position + 1}
+                                    {selected ? <Check aria-hidden="true" size={16} weight="duotone" /> : LETTERS[position] ?? position + 1}
                                 </span>
                                 <MathText text={choice.label} className="leading-snug" />
                             </label>
@@ -96,7 +96,7 @@ export default function QuestionRenderer({
                                     onChange={() => onChange(option.value)}
                                 />
                                 <span aria-hidden="true" className="text-2xl">
-                                    <option.Icon size={26} weight="bold" />
+                                    <option.Icon size={26} weight="duotone" />
                                 </span>
                                 {option.label}
                             </label>

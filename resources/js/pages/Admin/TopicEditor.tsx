@@ -387,7 +387,7 @@ export default function TopicEditor({
                                         router.post(`/admin/topics/${topic.id}/video/discover`, {}, { preserveScroll: true })
                                     }
                                 >
-                                    <VideoCamera size={16} weight="bold" /> Auto-find on YouTube
+                                    <VideoCamera size={16} weight="duotone" /> Auto-find on YouTube
                                 </Button>
                                 <span className="text-xs text-muted">Searches YouTube on the server and embeds it in-app.</span>
                             </div>
@@ -412,7 +412,7 @@ export default function TopicEditor({
                     <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-2">
                             <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-[#8a6d00]">
-                                <Sparkle size={18} weight="bold" />
+                                <Sparkle size={18} weight="duotone" />
                             </span>
                             <div>
                                 <CardTitle>Practice game</CardTitle>
@@ -427,7 +427,7 @@ export default function TopicEditor({
                                 router.post(`/admin/topics/${topic.id}/activity/generate`, {}, { preserveScroll: true })
                             }
                         >
-                            <MagicWand size={16} weight="bold" /> {activity ? 'Regenerate' : 'Generate'}
+                            <MagicWand size={16} weight="duotone" /> {activity ? 'Regenerate' : 'Generate'}
                         </Button>
                     </div>
 

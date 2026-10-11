@@ -1,92 +1,119 @@
-import { ArrowClockwise, ChartBar, Notebook, Target } from '@phosphor-icons/react';
+import { Link } from '@inertiajs/react';
+import {
+    ArrowClockwise,
+    ArrowRight,
+    ChartBar,
+    GameController,
+    Notebook,
+    UsersThree,
+} from '@phosphor-icons/react';
+import WhiteboardDoodles from '@/components/WhiteboardDoodles';
 import GuestLayout from '@/layouts/GuestLayout';
 
 const values = [
     {
-        Icon: Target,
-        title: 'Clear targets',
-        body: 'Every lesson, activity and evaluation has a single objective you can see before you start.',
+        Icon: Notebook,
+        title: 'One idea at a time',
+        body: 'Start with a short lesson and a worked example, then put what you have learned into practice.',
+    },
+    {
+        Icon: GameController,
+        title: 'Practice with a little play',
+        body: 'Explore mini-games and quick questions that give you another way to work with new ideas.',
     },
     {
         Icon: ArrowClockwise,
-        title: 'Repeat without pressure',
-        body: 'Attempt an evaluation as many times as you need — the score only tells you where to practice next.',
+        title: 'Room to try again',
+        body: 'Revisit a lesson or retake an evaluation when you need another try. Each attempt helps you see what to practice next.',
     },
     {
         Icon: ChartBar,
-        title: 'See it in black and white',
-        body: 'Progress, attempts and best scores are all visible on one page, so you always know what to study next.',
-    },
-    {
-        Icon: Notebook,
-        title: 'Learn in short blocks',
-        body: 'Small lessons, quick checks and mini-games that fit into a short study session.',
+        title: 'See your small wins',
+        body: 'Follow the topics you have completed and the ones to return to, so your next step feels a little clearer.',
     },
 ];
 
 export default function About() {
     return (
-        <GuestLayout>
-            <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-                <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary-dark">
-                        About
-                    </p>
-                    <h1 className="mt-3 text-3xl font-bold leading-tight text-ink sm:text-4xl">
-                        The story behind Xplora
+        <GuestLayout background="whiteboard">
+            <section className="relative isolate overflow-hidden px-4 py-20 sm:px-6 sm:py-24">
+                <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 hidden w-[42%] overflow-hidden xl:block">
+                    <WhiteboardDoodles className="workspace-doodles" />
+                </div>
+                <div className="relative z-10 mx-auto max-w-6xl">
+                    <p className="eyebrow">About Xplora</p>
+                    <h1 className="mt-4 max-w-3xl text-4xl font-normal leading-tight text-ink sm:text-5xl">
+                        Small steps.
+                        <span className="block italic text-primary-dark">More confidence.</span>
                     </h1>
-                </div>
-
-                <p className="max-w-3xl text-base leading-relaxed text-muted">
-                    Xplora is a small mathematics practice room built by a group of teachers, designers and
-                    developers who were tired of practice that felt like a chore. We wanted to turn review
-                    into something you could actually look forward to: a guided path through terms and topics,
-                    short lessons, quick checks, mini-games and a progress page that tells you exactly where
-                    you stand.
-                </p>
-
-                <div className="mt-10 grid gap-5 sm:grid-cols-2">
-                    {values.map(({ Icon, title, body }) => (
-                        <div
-                            key={title}
-                            className="rounded-3xl border border-line bg-white p-6 shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-soft"
-                        >
-                            <div
-                                aria-hidden="true"
-                                className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-light text-primary-dark shadow-soft"
-                            >
-                                <Icon size={24} weight="bold" />
-                            </div>
-                            <h2 className="text-lg font-bold text-ink">{title}</h2>
-                            <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
-                        </div>
-                    ))}
-                </div>
-
-                <section className="mt-14 rounded-3xl border border-line bg-white p-6 shadow-card sm:p-8">
-                    <h2 className="text-xl font-bold text-ink">Base architecture</h2>
-                    <p className="mt-2 text-sm leading-relaxed text-muted">
-                        The application follows a clean separation between the React presentation layer and
-                        the Laravel API behind it:
+                    <p className="mt-6 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
+                        Learning mathematics takes curiosity, practice, and room to make mistakes.
+                        Xplora is a study space where you can explore lessons, try new ideas, and
+                        see your progress at your own pace.
                     </p>
-                    <ul className="mt-4 grid gap-4 sm:grid-cols-2">
-                        {[
-                            ['Pages', 'React pages under resources/js/pages/ route to dedicated Inertia views.'],
-                            ['Components', 'Reusable UI sits in resources/js/components/ and is shared across pages.'],
-                            ['Layouts', 'Shell components wrap every route so navigation stays in one place.'],
-                            ['Controllers', 'Laravel controllers prepare the props each page receives.'],
-                        ].map(([heading, body]) => (
-                            <li key={heading}>
-                                <div className="flex gap-3">
-                                    <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />
-                                    <div>
-                                        <p className="font-bold text-ink">{heading}</p>
-                                        <p className="mt-0.5 text-sm leading-relaxed text-muted">{body}</p>
-                                    </div>
+                </div>
+            </section>
+
+            <div className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
+                <section aria-labelledby="approach-heading">
+                    <p className="eyebrow">A little progress, every day</p>
+                    <h2 id="approach-heading" className="mt-3 text-3xl font-normal text-ink sm:text-4xl">
+                        A friendlier way to study math
+                    </h2>
+                    <div className="stagger-enter mt-8 grid gap-5 sm:grid-cols-2">
+                        {values.map(({ Icon, title, body }) => (
+                            <div
+                                key={title}
+                                className="playful-card paper-tape group p-6 sm:p-7"
+                            >
+                                <div
+                                    aria-hidden="true"
+                                    className="icon-tile mb-4 h-11 w-11"
+                                >
+                                    <Icon size={24} weight="duotone" />
                                 </div>
-                            </li>
+                                <h3 className="text-lg font-bold text-ink">{title}</h3>
+                                <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
+                            </div>
                         ))}
-                    </ul>
+                    </div>
+                </section>
+
+                <section aria-labelledby="community-heading" className="mt-14">
+                    <p className="eyebrow">Learning with support</p>
+                    <h2 id="community-heading" className="mt-3 text-3xl font-normal text-ink sm:text-4xl">
+                        A place for students and teachers
+                    </h2>
+                    <div className="stagger-enter mt-8 grid gap-5 sm:grid-cols-2">
+                        <div className="playful-card p-6 sm:p-7">
+                            <Notebook size={28} weight="duotone" aria-hidden="true" className="mb-4 text-primary-dark" />
+                            <h3 className="text-lg font-bold text-ink">For students</h3>
+                            <p className="mt-2 text-sm leading-relaxed text-muted">
+                                Review a topic, practice a tricky question, or return to a lesson before
+                                your next assessment. Your study space is ready when you are.
+                            </p>
+                        </div>
+                        <div className="playful-card p-6 sm:p-7">
+                            <UsersThree size={28} weight="duotone" aria-hidden="true" className="mb-4 text-primary-dark" />
+                            <h3 className="text-lg font-bold text-ink">For teachers</h3>
+                            <p className="mt-2 text-sm leading-relaxed text-muted">
+                                Follow your students&apos; progress and review their work to see where
+                                a little extra guidance could help.
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                <section className="study-banner relative mt-14 overflow-hidden rounded-3xl px-6 py-10 sm:px-8">
+                    <h2 className="relative text-3xl font-normal sm:text-4xl">You do not have to get it right the first time.</h2>
+                    <p className="relative mt-4 max-w-2xl text-base leading-relaxed text-white/85">
+                        Start with one lesson, practice a new idea, and try again when you need to.
+                        There is always room for your next small step.
+                    </p>
+                    <Link href="/register" className="action-control relative mt-6 bg-accent text-ink shadow-card hover:brightness-105">
+                        Start learning
+                        <ArrowRight size={18} aria-hidden="true" />
+                    </Link>
                 </section>
             </div>
         </GuestLayout>

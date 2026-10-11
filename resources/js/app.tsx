@@ -22,7 +22,7 @@ createInertiaApp({
     },
     setup({ el, App, props }) {
         createRoot(el).render(
-            <IconContext.Provider value={{ weight: 'bold' }}>
+            <IconContext.Provider value={{ weight: 'duotone' }}>
                 <App {...props} />
                 {/* Top progress bar during Inertia navigations */}
                 <NavigationProgress />

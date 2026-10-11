@@ -1,5 +1,4 @@
 import { Link } from '@inertiajs/react';
-import Logo from '@/components/Logo';
 
 const columns = [
     {
@@ -35,12 +34,11 @@ const columns = [
  */
 export default function SiteFooter() {
     return (
-        <footer className="border-t border-line/60 bg-white">
-            <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
+        <footer className="border-t border-line/70 bg-white/90">
+            <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
                 <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-                    {/* Brand */}
                     <div className="lg:col-span-1">
-                        <Logo />
+                        <h2 className="text-xl font-normal text-primary-dark">A little practice, every day.</h2>
                         <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
                             Mathematics, made explorable — short lessons, mini-games and visible
                             progress for every student.
@@ -50,7 +48,7 @@ export default function SiteFooter() {
                     {/* Link columns */}
                     {columns.map((column) => (
                         <nav key={column.heading} aria-label={column.heading}>
-                            <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
+                            <h2 className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-ink">
                                 {column.heading}
                             </h2>
                             <ul className="mt-4 space-y-2.5">
