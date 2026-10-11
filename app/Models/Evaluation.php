@@ -30,7 +30,7 @@ class Evaluation extends Model
     {
         return $this->belongsToMany(Question::class, 'evaluation_questions')
             ->withPivot(['order', 'points'])
-            ->orderBy('pivot_order');
+            ->orderByPivot('order');
     }
 
     public function evaluationQuestions(): HasMany

@@ -88,6 +88,35 @@ class AutomaticTopicEvaluationTest extends TestCase
         $this->assertDatabaseCount('questions', 20);
     }
 
+    public function test_evaluation_prompts_follow_question_order_when_selecting_only_prompts(): void
+    {
+        $topic = $this->makeTopic($this->makeTerm());
+        $evaluation = $this->makeEvaluation($topic);
+        $last = $this->makeNumericQuestion($topic, '2', ['prompt' => 'Last prompt']);
+        $first = $this->makeNumericQuestion($topic, '1', ['prompt' => 'First prompt']);
+        $this->attachQuestion($evaluation, $last, 1);
+        $this->attachQuestion($evaluation, $first, 0);
+
+        $this->assertSame(['First prompt', 'Last prompt'], $evaluation->questions()->pluck('prompt')->all());
+    }
+
+    public function test_assessment_prompts_follow_question_order_when_selecting_only_prompts(): void
+    {
+        $term = $this->makeTerm();
+        $topic = $this->makeTopic($term);
+        $assessment = $term->assessments()->create([
+            'title' => 'Ordered assessment', 'passing_score' => 60, 'status' => 'published',
+        ]);
+        $last = $this->makeNumericQuestion($topic, '2', ['prompt' => 'Last prompt']);
+        $first = $this->makeNumericQuestion($topic, '1', ['prompt' => 'First prompt']);
+        $assessment->questions()->attach([
+            $last->id => ['topic_id' => $topic->id, 'order' => 1, 'points' => 1],
+            $first->id => ['topic_id' => $topic->id, 'order' => 0, 'points' => 1],
+        ]);
+
+        $this->assertSame(['First prompt', 'Last prompt'], $assessment->questions()->pluck('prompt')->all());
+    }
+
     public function test_saving_a_lesson_automatically_creates_a_playable_topic_evaluation_and_hides_answers_from_students(): void
     {
         Http::fake(['ai.example.test/*' => Http::response($this->response($this->questions()))]);

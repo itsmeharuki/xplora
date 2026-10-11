@@ -62,7 +62,7 @@ class Assessment extends Model
     {
         return $this->belongsToMany(Question::class, 'assessment_questions')
             ->withPivot(['order', 'points', 'topic_id'])
-            ->orderBy('pivot_order');
+            ->orderByPivot('order');
     }
 
     public function attempts(): HasMany
