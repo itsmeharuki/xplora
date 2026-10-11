@@ -32,7 +32,8 @@ class AssessmentSubmissionTest extends TestCase
     {
         $setup = $this->setupAssessment();
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
+        $this->completeTermFor($student, $setup['term']);
 
         $this->post("/assessments/{$setup['assessment']->id}", [
             'answers' => [
@@ -56,7 +57,8 @@ class AssessmentSubmissionTest extends TestCase
     {
         $setup = $this->setupAssessment();
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
+        $this->completeTermFor($student, $setup['term']);
 
         $answers = [
             (string) $setup['numeric_id'] => '3',
@@ -86,7 +88,8 @@ class AssessmentSubmissionTest extends TestCase
     {
         $setup = $this->setupAssessment();
         $owner = $this->makeStudent();
-        $this->actingAs($owner);
+        $this->actingAs($this->unlockTermsFor($owner));
+        $this->completeTermFor($owner, $setup['term']);
 
         $this->post("/assessments/{$setup['assessment']->id}", [
             'answers' => [

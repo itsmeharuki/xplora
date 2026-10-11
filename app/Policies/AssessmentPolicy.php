@@ -9,7 +9,7 @@ class AssessmentPolicy
 {
     public function view(User $user, Assessment $assessment): bool
     {
-        return $assessment->isPublished() || $user->isContentAdmin();
+        return $user->isContentAdmin() || ($user->canTakeQuizzes() && $assessment->lockReason($user) === null);
     }
 
     public function attempt(User $user, Assessment $assessment): bool
@@ -19,16 +19,6 @@ class AssessmentPolicy
             return false;
         }
 
-        if (! $assessment->isPublished()) {
-            return false;
-        }
-
-        $allowRetries = (bool) config('xplora.assessment.allow_retries');
-
-        if (! $allowRetries) {
-            return ! $assessment->attempts()->where('user_id', $user->id)->exists();
-        }
-
-        return true;
+        return $assessment->lockReason($user) === null;
     }
 }

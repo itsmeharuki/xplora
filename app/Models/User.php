@@ -87,6 +87,21 @@ class User extends Authenticatable
         return $this->role === Role::Student;
     }
 
+    public function canAccessTerm(Term $term): bool
+    {
+        if (! $this->canTakeQuizzes()) {
+            return true;
+        }
+
+        if ($this->section === null) {
+            return false;
+        }
+
+        return $term->relationLoaded('unlockedSections')
+            ? $term->unlockedSections->contains('name', $this->section)
+            : $term->unlockedSections()->where('name', $this->section)->exists();
+    }
+
     /** Section names this teacher handles, used to scope their student list. */
     public function sectionNames(): array
     {

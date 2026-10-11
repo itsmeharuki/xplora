@@ -106,7 +106,7 @@ class AdminContentTest extends TestCase
         $admin = $this->makeContentAdmin();
 
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
         $this->get("/learn/{$term->slug}/{$topic->slug}")->assertForbidden();
 
         $this->actingAs($admin);
@@ -115,7 +115,7 @@ class AdminContentTest extends TestCase
 
         $this->assertSame(ContentStatus::Published, $topic->fresh()->status);
 
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
         $this->get("/learn/{$term->slug}/{$topic->slug}")->assertOk();
     }
 

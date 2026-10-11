@@ -16,6 +16,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['grade_level', 'name'])]
 class Section extends Model
 {
+    public function unlockedTerms(): BelongsToMany
+    {
+        return $this->belongsToMany(Term::class, 'section_term')->withTimestamps();
+    }
+
     public function teachers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'teacher_sections', 'section_id', 'teacher_id')

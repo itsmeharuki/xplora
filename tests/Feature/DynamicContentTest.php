@@ -163,7 +163,7 @@ class DynamicContentTest extends TestCase
         ]);
 
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $this->postJson("/learn/{$term->slug}/{$topic->slug}/activity", [
             'answers' => ['0' => 4, '1' => 'True', '2' => 'Parabola'],
@@ -187,7 +187,7 @@ class DynamicContentTest extends TestCase
         $this->makePublishedLesson($topic);
 
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $drawing = 'data:image/png;base64,'.base64_encode('notebook-bytes');
 
@@ -232,7 +232,7 @@ class DynamicContentTest extends TestCase
         $this->assertSame('published', $topic->lesson()->first()->videos()->first()->status->value);
 
         // And the student now actually sees the embedded video.
-        $this->actingAs($this->makeStudent());
+        $this->actingAs($this->unlockTermsFor($this->makeStudent()));
 
         $this->get("/learn/{$term->slug}/{$topic->slug}")
             ->assertOk()
@@ -289,7 +289,7 @@ class DynamicContentTest extends TestCase
             'status' => ContentStatus::Published->value,
         ]);
 
-        $this->actingAs($this->makeStudent());
+        $this->actingAs($this->unlockTermsFor($this->makeStudent()));
 
         $this->get("/learn/{$term->slug}/{$topic->slug}")
             ->assertOk()
@@ -305,7 +305,7 @@ class DynamicContentTest extends TestCase
         $topic = $this->makeTopic($term);
         $this->makePublishedLesson($topic);
 
-        $this->actingAs($this->makeStudent());
+        $this->actingAs($this->unlockTermsFor($this->makeStudent()));
 
         $this->putJson("/learn/{$term->slug}/{$topic->slug}/note", ['drawing' => 'not-an-image'])
             ->assertUnprocessable()

@@ -46,6 +46,12 @@ class SubmitTermAssessment
                 ]);
             }
 
+            if (array_diff(array_map('strval', array_keys($answers)), $items->pluck('id')->map(fn ($id) => (string) $id)->all()) !== []) {
+                throw ValidationException::withMessages([
+                    'answers' => 'The assessment questions have changed. Reload the assessment before submitting.',
+                ]);
+            }
+
             $score = 0;
             $maxScore = 0;
 

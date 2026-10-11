@@ -25,6 +25,7 @@ use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\RegisteredUserController;
 use App\Http\Controllers\ResultController;
 use App\Http\Controllers\Teacher\DashboardController as TeacherDashboardController;
+use App\Http\Controllers\Teacher\TermAccessController;
 use App\Http\Controllers\TermController;
 use App\Http\Controllers\TopicController;
 use App\Http\Controllers\TopicNoteController;
@@ -129,6 +130,7 @@ Route::middleware('auth')->group(function () {
 
 Route::prefix('teacher')->name('teacher.')->middleware('auth')->group(function () {
     Route::get('/', [TeacherDashboardController::class, 'show'])->name('dashboard');
+    Route::patch('/sections/{section}/terms/{term}', [TermAccessController::class, 'update'])->name('terms.access');
 });
 
 /*

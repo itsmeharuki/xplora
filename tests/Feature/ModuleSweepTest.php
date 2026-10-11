@@ -114,7 +114,9 @@ class ModuleSweepTest extends TestCase
     public function test_every_learning_page_renders_for_an_enrolled_student(): void
     {
         $term = $this->buildCurriculum();
-        $this->actingAs($this->makeStudent());
+        $student = $this->unlockTermsFor($this->makeStudent());
+        $this->completeTermFor($student, $term['term']);
+        $this->actingAs($student);
 
         $this->get('/learn')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Learning/Terms'));
 

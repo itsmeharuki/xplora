@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['topic_id', 'type', 'prompt', 'explanation', 'points', 'correct_answer', 'status'])]
+#[Fillable(['topic_id', 'type', 'prompt', 'explanation', 'points', 'correct_answer', 'status', 'assessment_only'])]
 #[Hidden(['correct_answer'])]
 class Question extends Model
 {
@@ -21,6 +21,7 @@ class Question extends Model
             'type' => QuestionType::class,
             'status' => ContentStatus::class,
             'points' => 'integer',
+            'assessment_only' => 'boolean',
         ];
     }
 

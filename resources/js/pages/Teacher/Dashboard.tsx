@@ -27,6 +27,7 @@ interface SectionRow {
     grade_level: string;
     name: string;
     students: number;
+    terms: { id: number; name: string; unlocked: boolean }[];
 }
 
 interface StudentRow {
@@ -48,6 +49,7 @@ interface StudentRow {
 }
 
 interface PendingRow {
+    section: string | null;
     id: number;
     kind: 'evaluation' | 'assessment';
     title: string;
@@ -66,11 +68,15 @@ export default function Dashboard({
     pagination,
     pending_pagination,
     summary,
+    section_options,
+    sections_pagination,
 }: {
     sections: SectionRow[];
     students: StudentRow[];
     pending: PendingRow[];
-    filters: { search?: string; pending_search?: string };
+    filters: { search?: string; pending_search?: string; section?: number | null };
+    section_options: { id: number; name: string; grade_level: string }[];
+    sections_pagination: { current_page: number; last_page: number; total: number };
     pagination: { current_page: number; last_page: number; total: number };
     pending_pagination: { current_page: number; last_page: number; total: number };
     summary: {
@@ -82,6 +88,26 @@ export default function Dashboard({
 }) {
     const [search, setSearch] = useState(filters.search ?? '');
     const [pendingSearch, setPendingSearch] = useState(filters.pending_search ?? '');
+    const [savingTerm, setSavingTerm] = useState<string | null>(null);
+    const sectionQuery = {
+        ...(filters.section ? { section: filters.section } : {}),
+        ...(sections_pagination.current_page > 1 ? { sections_page: sections_pagination.current_page } : {}),
+    };
+    const changeSection = (section: string) => router.get('/teacher', {
+        ...sectionQuery, section: section || undefined,
+        search: filters.search, pending_search: filters.pending_search,
+    }, { preserveState: true, preserveScroll: true });
+    const goToSectionPage = (page: number) => router.get('/teacher', {
+        ...sectionQuery, sections_page: page, search: filters.search,
+        pending_search: filters.pending_search, page: pagination.current_page,
+        pending_page: pending_pagination.current_page,
+    }, { preserveState: true, preserveScroll: true });
+    const toggleTerm = (section: SectionRow, term: SectionRow['terms'][number]) => {
+        setSavingTerm(`${section.id}-${term.id}`);
+        router.patch(`/teacher/sections/${section.id}/terms/${term.id}`, { unlocked: !term.unlocked }, {
+            preserveScroll: true, onFinish: () => setSavingTerm(null),
+        });
+    };
 
     // Each list keeps its own query and page number; changing one filter
     // preserves the other so the two cards never fight over the URL.
@@ -90,6 +116,7 @@ export default function Dashboard({
         router.get(
             '/teacher',
             {
+                ...sectionQuery,
                 ...(value ? { search: value } : {}),
                 ...(filters.pending_search ? { pending_search: filters.pending_search } : {}),
                 ...(pending_pagination.current_page > 1
@@ -104,6 +131,7 @@ export default function Dashboard({
         router.get(
             '/teacher',
             {
+                ...sectionQuery,
                 ...(filters.search ? { search: filters.search } : {}),
                 ...(filters.pending_search ? { pending_search: filters.pending_search } : {}),
                 ...(pending_pagination.current_page > 1
@@ -120,6 +148,7 @@ export default function Dashboard({
         router.get(
             '/teacher',
             {
+                ...sectionQuery,
                 ...(value ? { pending_search: value } : {}),
                 ...(filters.search ? { search: filters.search } : {}),
                 ...(pagination.current_page > 1 ? { page: pagination.current_page } : {}),
@@ -132,6 +161,7 @@ export default function Dashboard({
         router.get(
             '/teacher',
             {
+                ...sectionQuery,
                 ...(filters.pending_search ? { pending_search: filters.pending_search } : {}),
                 ...(filters.search ? { search: filters.search } : {}),
                 ...(pagination.current_page > 1 ? { page: pagination.current_page } : {}),
@@ -148,7 +178,7 @@ export default function Dashboard({
                     <p className="text-sm font-semibold text-primary-dark">Your classes</p>
                     <h1 className="text-2xl font-bold text-ink sm:text-3xl">Teacher dashboard</h1>
                     <p className="mt-1 text-sm leading-relaxed text-muted">
-                        {sections.length === 0
+                        {summary.sections === 0
                             ? 'No sections have been assigned to you yet — ask your administrator.'
                             : `You handle ${pluralize(summary.students, 'student')} across ${pluralize(
                                   summary.sections,
@@ -224,27 +254,50 @@ export default function Dashboard({
                     </div>
                 </section>
 
-                {sections.length > 0 && (
+                {summary.sections > 0 && (
                     <section id="sections-section" tabIndex={-1} aria-labelledby="sections-heading" className="scroll-mt-36">
                         <Card>
                             <CardTitle id="sections-heading">Sections you handle</CardTitle>
-                            <ul className="mt-4 flex flex-wrap gap-2">
+                            <p className="mt-2 text-sm text-muted">Terms start locked for students. Unlock each term when this section is ready.</p>
+                            <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 {sections.map((section) => (
-                                    <li key={section.id} className="max-w-full">
-                                        <span className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border border-line bg-canvas px-3 py-1.5 text-sm font-semibold text-ink">
+                                    <li key={section.id} className="min-w-0 rounded-2xl border border-line bg-canvas p-4">
+                                        <button type="button" aria-pressed={filters.section === section.id} onClick={() => changeSection(String(section.id))} className={cn('flex min-h-11 w-full flex-wrap items-center gap-2 rounded-xl p-2 text-left text-sm font-semibold hover:text-primary-dark', filters.section === section.id ? 'bg-primary-light text-primary-dark' : 'text-ink')}>
                                             <span className="min-w-0 break-words text-muted">{section.grade_level}</span>
                                             <span className="min-w-0 break-words">{section.name}</span>
                                             <span className="rounded-full bg-primary-light px-2 py-0.5 text-xs font-bold text-primary-dark">
                                                 {section.students}
                                             </span>
-                                        </span>
+                                        </button>
+                                        <p className="mt-1 text-xs text-muted">{filters.section === section.id ? 'Showing this section' : 'Select to view students and submissions'}</p>
+                                        <ul className="mt-3 space-y-2">
+                                            {section.terms.map((term) => (
+                                                <li key={term.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+                                                    <span className="min-w-0 break-words text-sm font-semibold text-ink">{term.name}</span>
+                                                    <button type="button" disabled={savingTerm !== null} aria-label={`${term.unlocked ? 'Lock' : 'Unlock'} ${term.name} for ${section.name}`} onClick={() => toggleTerm(section, term)} className="action-control border border-line bg-white text-primary-dark hover:bg-primary-light disabled:opacity-50">
+                                                        {savingTerm === `${section.id}-${term.id}` ? 'Saving…' : term.unlocked ? 'Unlocked · Lock' : 'Locked · Unlock'}
+                                                    </button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        {section.terms.length === 0 && <p className="mt-3 text-xs text-muted">No published terms yet.</p>}
                                     </li>
                                 ))}
                             </ul>
+                            <Pagination current={sections_pagination.current_page} last={sections_pagination.last_page} total={sections_pagination.total} noun="sections" onPage={goToSectionPage} />
                         </Card>
                     </section>
                 )}
 
+                {summary.sections > 0 && (
+                    <div>
+                        <label htmlFor="teacher-section" className="text-sm font-semibold text-ink">Filter students and submissions by section</label>
+                        <select id="teacher-section" value={filters.section ?? ''} onChange={(event) => changeSection(event.target.value)} className="mt-2 block min-h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink sm:max-w-sm">
+                            <option value="">All assigned sections</option>
+                            {section_options.map((section) => <option key={section.id} value={section.id}>{section.grade_level} · {section.name}</option>)}
+                        </select>
+                    </div>
+                )}
                 <div className="stagger-enter grid gap-6 lg:grid-cols-5">
                     {/* Students */}
                     {/* min-w-0: grid items default to a content-based minimum — a
@@ -284,8 +337,9 @@ export default function Dashboard({
                             ) : (
                                 <>
                                     <ul className="mt-4 space-y-2">
-                                    {students.map((student) => (
+                                    {students.map((student, index) => (
                                         <li key={student.id}>
+                                            {(index === 0 || students[index - 1].section !== student.section) && <h3 className="pb-2 pt-3 text-sm font-bold text-primary-dark">{student.grade_level} · {student.section}</h3>}
                                             <Link
                                                 href={`/admin/students/${student.id}`}
                                                 className="group flex flex-col gap-3 rounded-2xl border border-line px-4 py-3 transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card"
@@ -422,7 +476,7 @@ export default function Dashboard({
                                                             ? relativeTime(row.submitted_at)
                                                             : 'no date'}
                                                     </span>
-                                                    <span className="mt-1 block text-xs text-muted">{row.kind === 'evaluation' ? 'Topic quiz' : 'Term assessment'}</span>
+                                                    <span className="mt-1 block text-xs text-muted">{row.section} · {row.kind === 'evaluation' ? 'Topic quiz' : 'Term assessment'}</span>
                                                 </span>
                                                 <span className="flex flex-wrap items-center gap-2">
                                                     <span

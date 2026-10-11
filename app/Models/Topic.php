@@ -42,7 +42,7 @@ class Topic extends Model
 
     public function questions(): HasMany
     {
-        return $this->hasMany(Question::class);
+        return $this->hasMany(Question::class)->where('assessment_only', false);
     }
 
     public function evaluations(): HasMany

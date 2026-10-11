@@ -14,6 +14,9 @@ class TopicPolicy
 
     public function view(User $user, Topic $topic): bool
     {
-        return $topic->isPublished() || $user->isContentAdmin();
+        return $user->isContentAdmin() || ($topic->isPublished()
+            && $topic->term !== null
+            && $topic->term->isPublished()
+            && $user->canAccessTerm($topic->term));
     }
 }

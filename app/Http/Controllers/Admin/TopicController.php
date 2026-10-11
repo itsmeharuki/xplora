@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\GenerateTermAssessment;
 use App\Actions\RecordAuditLog;
 use App\Enums\ContentStatus;
 use App\Http\Controllers\Controller;
@@ -177,6 +178,8 @@ class TopicController extends Controller
 
         $topic->save();
 
+        app(GenerateTermAssessment::class)->handle($topic->term);
+
         $audit->handle($request->user(), 'topic.updated', 'topic', $topic->id, ['title' => $topic->title]);
 
         return back()->with('success', 'Topic updated.');
@@ -198,6 +201,7 @@ class TopicController extends Controller
         // The lesson's video is shown to students only when published, so it
         // must follow the topic's status — otherwise publishing hides the clip.
         $topic->lesson?->videos()->update(['status' => $validated['status']]);
+        app(GenerateTermAssessment::class)->handle($topic->term);
 
         $audit->handle(
             $request->user(),

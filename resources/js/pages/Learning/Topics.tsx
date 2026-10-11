@@ -39,6 +39,7 @@ export default function Topics({
     filters: { search?: string };
     pagination: { current_page: number; last_page: number; total: number };
     assessment: {
+        lock_reason: string | null;
         id: number;
         title: string;
         question_count: number;
@@ -173,6 +174,7 @@ export default function Topics({
                                 <p className="text-sm text-muted">
                                     {assessment.question_count} questions · cumulative across this term
                                 </p>
+                                {assessment.lock_reason && <p className="mt-2 text-sm font-semibold text-muted">Locked · {assessment.lock_reason}</p>}
                                 {assessment.last_result && (
                                     <p className="mt-1 text-sm font-semibold text-primary-dark">
                                         Last result: {assessment.last_result.percentage}% ·{' '}
@@ -181,10 +183,12 @@ export default function Topics({
                                 )}
                             </div>
                             <Link
+                                as="button"
+                                disabled={assessment.lock_reason !== null}
                                 href={`/assessments/${assessment.id}`}
-                                className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-dark px-6 py-3 text-sm font-bold text-white shadow-soft hover:bg-primary-dark/90"
+                                className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-dark px-6 py-3 text-sm font-bold text-white shadow-soft hover:bg-primary-dark/90 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                {assessment.last_result ? 'Retake assessment' : 'Take assessment'}
+                                {assessment.lock_reason ? 'Assessment locked' : assessment.last_result ? 'Retake assessment' : 'Take assessment'}
                             </Link>
                         </div>
                     </Card>

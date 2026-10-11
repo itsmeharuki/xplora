@@ -25,6 +25,7 @@ import { cn, formatDate, greetingForNow, pluralize, relativeTime } from '@/lib/u
 import type { SharedProps } from '@/types';
 
 interface TermProgress {
+    locked: boolean;
     id: number;
     name: string;
     slug: string;
@@ -56,6 +57,7 @@ interface ReviewItem {
 }
 
 interface AssessmentCard {
+    lock_reason: string | null;
     id: number;
     title: string;
     term: { name: string; slug: string };
@@ -193,6 +195,8 @@ export default function Dashboard({
                                             </span>
                                         </div>
                                     </>
+                                ) : topicsTotal > 0 && topicsLeft > 0 ? (
+                                    <h2 id="continue-heading" className="mt-3 text-2xl font-normal sm:text-3xl">Waiting for your teacher to unlock a term</h2>
                                 ) : topicsTotal > 0 ? (
                                     <h2 id="continue-heading" className="mt-3 text-2xl font-normal sm:text-3xl">You finished every topic!</h2>
                                 ) : (
@@ -200,7 +204,9 @@ export default function Dashboard({
                                 )}
 
                                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/90">
-                                    {topicsTotal === 0
+                                    {!continueTarget && topicsLeft > 0
+                                        ? 'Terms are locked until your teacher opens them for your section. Check the term list below for availability.'
+                                        : topicsTotal === 0
                                         ? 'Your teacher will let you know when lessons are published. You can explore Lessons or update your profile while you wait.'
                                         : topicsLeft === 0
                                           ? 'Revisit any lesson, review your scores below, or try a term assessment when you are ready.'
@@ -281,10 +287,10 @@ export default function Dashboard({
                         />
                         <StatCard
                             icon={ClipboardText}
-                            value={assessments.length}
+                            value={assessments.filter((assessment) => !assessment.lock_reason).length}
                             label="Term assessments"
                             tone="primary"
-                            hint={assessments.length > 0 ? 'Available term tests' : 'None published yet'}
+                            hint={assessments.some((assessment) => !assessment.lock_reason) ? 'Available term tests' : 'Complete lessons to unlock'}
                             href="#assessment-section"
                         />
                     </div>
@@ -309,8 +315,10 @@ export default function Dashboard({
                                     {terms.map((term) => (
                                         <Link
                                             key={term.id}
+                                            as="button"
+                                            disabled={term.locked}
                                             href={`/learn/${term.slug}`}
-                                            className="group flex items-center gap-4 rounded-2xl border border-transparent px-3 py-3 transition hover:border-line hover:bg-canvas"
+                                            className="group flex w-full items-center gap-4 rounded-2xl border border-transparent px-3 py-3 text-left transition hover:border-line hover:bg-canvas disabled:cursor-not-allowed"
                                         >
                                             <span className="min-w-0 flex-1">
                                                 <ProgressBar
@@ -319,7 +327,7 @@ export default function Dashboard({
                                                     value={term.percentage}
                                                 />
                                             </span>
-                                            <span className="shrink-0 text-xs font-semibold text-primary-dark">View topics</span>
+                                            <span className="shrink-0 text-xs font-semibold text-primary-dark">{term.locked ? 'Locked · Await teacher' : 'View topics'}</span>
                                             <CaretRight
                                                 size={16}
                                                 weight="duotone"
@@ -483,7 +491,7 @@ export default function Dashboard({
                             <CardTitle id="assessments-heading">
                                 {canTake ? 'Term assessments' : 'Checking students'}
                             </CardTitle>
-                            {canTake && <p className="mt-2 text-sm leading-relaxed text-muted">These tests cover several topics in a term. Review the lessons first, then choose a test when you feel ready.</p>}
+                            {canTake && <p className="mt-2 text-sm leading-relaxed text-muted">Complete every topic in a term to unlock its lesson-based assessment.</p>}
                             {!canTake ? (
                                 <EmptyState
                                     icon={ClipboardText}
@@ -512,7 +520,9 @@ export default function Dashboard({
                                         <li key={assessment.id}>
                                             <Link
                                                 href={`/assessments/${assessment.id}`}
-                                                className="group flex items-center gap-3 rounded-2xl border border-line px-4 py-3 transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card"
+                                                as="button"
+                                                disabled={assessment.lock_reason !== null}
+                                                className="group flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card disabled:cursor-not-allowed disabled:opacity-60"
                                             >
                                                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary-dark transition-transform duration-300 group-hover:scale-105">
                                                     <ClipboardText
@@ -532,9 +542,10 @@ export default function Dashboard({
                                                             'question',
                                                         )}
                                                     </span>
+                                                    {assessment.lock_reason && <span className="mt-1 block text-xs text-muted">{assessment.lock_reason}</span>}
                                                 </span>
                                                 <span className="shrink-0 text-xs font-bold text-primary-dark">
-                                                    Open test
+                                                    {assessment.lock_reason ? 'Locked' : 'Open test'}
                                                 </span>
                                                 <CaretRight
                                                     size={16}

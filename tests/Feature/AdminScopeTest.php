@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Models\Section;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsCurriculum;
@@ -35,7 +37,7 @@ class AdminScopeTest extends TestCase
         return compact('term', 'topic', 'evaluation', 'question', 'assessment');
     }
 
-    private function makeAdmin(): \App\Models\User
+    private function makeAdmin(): User
     {
         $admin = $this->makeStudent(['username' => 'editor']);
         $admin->update(['role' => Role::ContentAdmin]);
@@ -93,7 +95,8 @@ class AdminScopeTest extends TestCase
     {
         $quiz = $this->buildQuiz();
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
+        $this->post("/learn/{$quiz['term']->slug}/{$quiz['topic']->slug}/lesson-viewed")->assertRedirect();
 
         $this->get("/learn/{$quiz['term']->slug}/{$quiz['topic']->slug}/evaluation")->assertOk();
         $this->post("/learn/{$quiz['term']->slug}/{$quiz['topic']->slug}/evaluation", [
@@ -114,7 +117,8 @@ class AdminScopeTest extends TestCase
         $quiz = $this->buildQuiz();
         $student = $this->makeStudent();
 
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
+        $this->post("/learn/{$quiz['term']->slug}/{$quiz['topic']->slug}/lesson-viewed")->assertRedirect();
         $this->post("/learn/{$quiz['term']->slug}/{$quiz['topic']->slug}/evaluation", [
             'answers' => [(string) $quiz['question']->id => '3'],
         ])->assertRedirect();
@@ -167,7 +171,7 @@ class AdminScopeTest extends TestCase
         $quiz = $this->buildQuiz();
         $student = $this->makeStudent();
 
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
         $this->post("/learn/{$quiz['term']->slug}/{$quiz['topic']->slug}/evaluation", [
             'answers' => [(string) $quiz['question']->id => '3'],
         ])->assertRedirect();
@@ -207,19 +211,19 @@ class AdminScopeTest extends TestCase
 
     public function test_logging_in_lands_each_role_on_its_own_home(): void
     {
-        $section = \App\Models\Section::create(['grade_level' => 'Grade 10', 'name' => 'Amarillo']);
+        $section = Section::create(['grade_level' => 'Grade 10', 'name' => 'Amarillo']);
 
-        \App\Models\User::create([
+        User::create([
             'username' => 'root',
             'password' => bcrypt('password'),
             'role' => Role::SystemAdmin,
         ]);
-        \App\Models\User::create([
+        User::create([
             'username' => 'faculty',
             'password' => bcrypt('password'),
             'role' => Role::Teacher,
         ]);
-        \App\Models\User::create([
+        User::create([
             'username' => 'pupil',
             'password' => bcrypt('password'),
             'role' => Role::Student,

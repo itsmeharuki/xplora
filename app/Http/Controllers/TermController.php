@@ -20,6 +20,7 @@ class TermController extends Controller
 
         $terms = Term::query()
             ->published()
+            ->with('unlockedSections:id,name')
             ->with(['assessments' => fn ($query) => $query->published()])
             ->withCount(['topics as total_topics' => fn ($query) => $query->published()])
             ->when($search !== '', fn ($query) => $query->where(fn ($where) => $where
@@ -39,6 +40,7 @@ class TermController extends Controller
         return Inertia::render('Learning/Terms', [
             'terms' => collect($terms->items())->map(fn (Term $term) => [
                 'id' => $term->id,
+                'locked' => ! $user->canAccessTerm($term),
                 'name' => $term->name,
                 'slug' => $term->slug,
                 'description' => $term->description,

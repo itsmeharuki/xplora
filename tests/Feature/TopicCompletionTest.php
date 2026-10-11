@@ -22,7 +22,7 @@ class TopicCompletionTest extends TestCase
         $this->attachQuestion($evaluation, $question);
 
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         // Started only.
         $this->post("/learn/{$term->slug}/{$topic->slug}/start")->assertRedirect();
@@ -58,7 +58,7 @@ class TopicCompletionTest extends TestCase
         $this->makeActivity($topic);
 
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $this->post("/learn/{$term->slug}/{$topic->slug}/lesson-viewed")->assertRedirect();
         $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [
@@ -90,7 +90,7 @@ class TopicCompletionTest extends TestCase
         $this->makeActivity($topic);
 
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $this->post("/learn/{$term->slug}/{$topic->slug}/lesson-viewed")->assertRedirect();
         $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [

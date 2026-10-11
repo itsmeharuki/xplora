@@ -270,7 +270,7 @@ class SearchPaginationTest extends TestCase
             $this->makeTopic($term);
         }
 
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $this->get("/learn/{$term->slug}")
             ->assertOk()

@@ -3,11 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
-use App\Models\AssessmentAttempt;
-use App\Models\EvaluationAttempt;
 use App\Models\Section;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsCurriculum;
 use Tests\TestCase;
@@ -70,7 +69,7 @@ class TeacherScopeTest extends TestCase
 
         $this->assertNotNull($teacher);
         $this->assertSame(Role::Teacher, $teacher->role);
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('teach-pass-1', $teacher->password));
+        $this->assertTrue(Hash::check('teach-pass-1', $teacher->password));
     }
 
     public function test_only_system_administrators_can_create_teacher_accounts(): void
@@ -199,7 +198,7 @@ class TeacherScopeTest extends TestCase
         $this->attachQuestion($evaluation, $question);
 
         foreach ([$mine, $theirs] as $student) {
-            $this->actingAs($student);
+            $this->actingAs($this->unlockTermsFor($student));
             $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [
                 'answers' => [(string) $question->id => '3'],
             ])->assertRedirect();

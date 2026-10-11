@@ -17,6 +17,7 @@ interface TermCard {
     completed: number;
     percentage: number;
     has_assessment: boolean;
+    locked: boolean;
 }
 
 export default function Terms({
@@ -74,13 +75,13 @@ export default function Terms({
                 <>
                     <div className="stagger-enter grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                     {terms.map((term) => (
-                        <Link key={term.id} href={`/learn/${term.slug}`} className="group">
+                        <Link key={term.id} as="button" disabled={term.locked} href={`/learn/${term.slug}`} className="group w-full text-left disabled:cursor-not-allowed">
                             <Card className="h-full transition group-hover:-translate-y-0.5 group-hover:border-primary-dark/20 group-hover:shadow-soft">
                                 <div className="flex items-start justify-between gap-3">
                                     <h2 className="text-lg font-bold text-ink group-hover:text-primary-dark">
                                         {term.name}
                                     </h2>
-                                    {term.has_assessment && <Badge tone="yellow">Assessment</Badge>}
+                                    {term.locked ? <Badge tone="gray">Locked</Badge> : term.has_assessment && <Badge tone="yellow">Assessment</Badge>}
                                 </div>
                                 <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">
                                     {term.description ?? 'No description yet.'}
@@ -88,6 +89,7 @@ export default function Terms({
                                 <div className="mt-5">
                                     <ProgressBar label={`${term.completed}/${term.topic_count} topics`} value={term.percentage} />
                                 </div>
+                                {term.locked && <p className="mt-3 text-xs text-muted">Your teacher will unlock this term when your section is ready.</p>}
                             </Card>
                         </Link>
                     ))}

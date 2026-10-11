@@ -10,13 +10,36 @@ use App\Models\Assessment;
 use App\Models\Evaluation;
 use App\Models\Lesson;
 use App\Models\Question;
+use App\Models\Section;
 use App\Models\Term;
 use App\Models\Topic;
+use App\Models\TopicProgress;
 use App\Models\User;
 use Illuminate\Support\Str;
 
 trait BuildsCurriculum
 {
+    protected function completeTermFor(User $student, Term $term): void
+    {
+        foreach ($term->publishedTopics as $topic) {
+            TopicProgress::updateOrCreate(['user_id' => $student->id, 'topic_id' => $topic->id], [
+                'lesson_viewed_at' => now(), 'evaluation_completed_at' => now(), 'completed_at' => now(),
+            ]);
+        }
+    }
+
+    protected function unlockTermsFor(User $student): User
+    {
+        $section = Section::firstOrCreate(
+            ['name' => $student->section ?: 'Test section '.$student->id],
+            ['grade_level' => $student->grade_level ?: 'Grade 10'],
+        );
+        $student->update(['section' => $section->name]);
+        $section->unlockedTerms()->syncWithoutDetaching(Term::pluck('id')->all());
+
+        return $student;
+    }
+
     protected function makeTerm(array $overrides = []): Term
     {
         static $order = 0;

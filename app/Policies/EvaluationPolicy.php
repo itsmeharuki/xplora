@@ -21,6 +21,7 @@ class EvaluationPolicy
 
         return $evaluation->isPublished()
             && $evaluation->topic !== null
-            && $evaluation->topic->isPublished();
+            && $evaluation->topic->isPublished()
+            && $user->can('view', $evaluation->topic);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\GenerateTermAssessment;
 use App\Actions\RecordAuditLog;
 use App\Enums\ContentStatus;
 use App\Http\Controllers\Controller;
@@ -68,7 +69,7 @@ class AssessmentController extends Controller
     }
 
     /**
-     * Create (or rebuild) the assessment for a term from published questions.
+     * Generate a draft assessment from the term's published lesson content.
      */
     public function store(Request $request, Term $term, RecordAuditLog $audit): RedirectResponse
     {
@@ -79,26 +80,21 @@ class AssessmentController extends Controller
             'passing_score' => ['required', 'integer', 'min:0', 'max:100'],
         ]);
 
-        // The question build can throw when a term has no published
-        // questions. Creating the assessment first would then leave an
-        // orphaned draft behind, so both happen in one transaction.
-        $assessment = DB::transaction(function () use ($term, $validated) {
-            $assessment = Assessment::create([
-                'term_id' => $term->id,
-                'title' => $validated['title'],
-                'instructions' => 'Answer every question. Your score is calculated automatically.',
-                'passing_score' => $validated['passing_score'],
-                'status' => ContentStatus::Draft->value,
-            ]);
+        $assessment = app(GenerateTermAssessment::class)->handle($term, new Assessment([
+            'term_id' => $term->id,
+            'title' => $validated['title'],
+            'instructions' => 'Answer every question. Your score is calculated automatically.',
+            'passing_score' => $validated['passing_score'],
+            'status' => ContentStatus::Draft->value,
+        ]), force: true);
 
-            $this->buildQuestions($term, $assessment);
-
-            return $assessment;
-        });
+        if ($assessment === null) {
+            throw ValidationException::withMessages(['questions' => 'Add published lesson content or topic questions for every topic before generating an assessment.']);
+        }
 
         $audit->handle($request->user(), 'assessment.created', 'assessment', $assessment->id, ['term' => $term->name]);
 
-        return back()->with('success', 'Assessment created with published questions.');
+        return back()->with('success', 'Assessment generated from the term lessons.');
     }
 
     /**
@@ -115,13 +111,16 @@ class AssessmentController extends Controller
             'rebuild' => ['sometimes', 'boolean'],
         ]);
 
+        if ($request->boolean('rebuild')) {
+            $generated = app(GenerateTermAssessment::class)->handle($assessment->term, $assessment, collect($validated)->except('rebuild')->all(), true);
+            if ($generated === null) {
+                throw ValidationException::withMessages(['questions' => 'Assessment generation failed. Add published lesson content or topic questions for every topic, then try again.']);
+            }
+        }
+
         DB::transaction(function () use ($request, $assessment, $validated, $audit) {
             $assessment->fill(collect($validated)->except('rebuild')->all());
             $assessment->save();
-
-            if ($request->boolean('rebuild')) {
-                $this->buildQuestions($assessment->term, $assessment);
-            }
 
             $audit->handle($request->user(), 'assessment.updated', 'assessment', $assessment->id, [
                 'status' => $assessment->status->value,
@@ -130,43 +129,5 @@ class AssessmentController extends Controller
         });
 
         return back()->with('success', 'Assessment updated.');
-    }
-
-    /**
-     * Pull published questions from each published topic of the term.
-     */
-    private function buildQuestions(Term $term, Assessment $assessment): void
-    {
-        $perTopic = (int) config('xplora.assessment.questions_per_topic');
-
-        $assessment->questions()->detach();
-
-        $order = 0;
-
-        foreach ($term->publishedTopics as $topic) {
-            $questions = $topic->questions()
-                ->published()
-                ->inRandomOrder()
-                ->limit($perTopic)
-                ->get();
-
-            if ($questions->isEmpty()) {
-                continue;
-            }
-
-            foreach ($questions as $question) {
-                $assessment->questions()->attach($question->id, [
-                    'topic_id' => $topic->id,
-                    'order' => $order++,
-                    'points' => $question->points,
-                ]);
-            }
-        }
-
-        if ($order === 0) {
-            throw ValidationException::withMessages([
-                'questions' => 'Publish some topic questions first — no published questions were found.',
-            ]);
-        }
     }
 }

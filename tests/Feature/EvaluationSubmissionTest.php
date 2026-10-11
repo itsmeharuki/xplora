@@ -55,7 +55,7 @@ class EvaluationSubmissionTest extends TestCase
         $setup = $this->setupTopic();
         $topic = $setup['topic'];
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         // One correct answer, one wrong — client claims 100% and "passed".
         $this->submit($setup, [
@@ -80,7 +80,7 @@ class EvaluationSubmissionTest extends TestCase
         $foreignQuestion = $this->makeNumericQuestion($otherTopic, '42');
 
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $this->submit($setup, [
             (string) $setup['numeric_id'] => '3',
@@ -102,7 +102,7 @@ class EvaluationSubmissionTest extends TestCase
         $setup = $this->setupTopic();
         $topic = $setup['topic'];
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $payload = [
             'answers' => [
@@ -124,7 +124,7 @@ class EvaluationSubmissionTest extends TestCase
         $setup = $this->setupTopic();
         $topic = $setup['topic'];
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $this->submit($setup, [
             (string) $setup['numeric_id'] => '3',
@@ -148,7 +148,7 @@ class EvaluationSubmissionTest extends TestCase
         $setup = $this->setupTopic();
         $topic = $setup['topic'];
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $this->submit($setup, [
             (string) $setup['numeric_id'] => null,

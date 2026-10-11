@@ -6,11 +6,17 @@ use App\Enums\ContentStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['name', 'slug', 'description', 'order', 'status'])]
 class Term extends Model
 {
+    public function unlockedSections(): BelongsToMany
+    {
+        return $this->belongsToMany(Section::class, 'section_term')->withTimestamps();
+    }
+
     protected function casts(): array
     {
         return [

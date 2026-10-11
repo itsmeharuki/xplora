@@ -9,6 +9,6 @@ class TermPolicy
 {
     public function view(User $user, Term $term): bool
     {
-        return $term->isPublished() || $user->isContentAdmin();
+        return $user->isContentAdmin() || ($term->isPublished() && $user->canAccessTerm($term));
     }
 }

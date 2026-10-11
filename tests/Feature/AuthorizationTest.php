@@ -67,7 +67,7 @@ class AuthorizationTest extends TestCase
         ]));
 
         $student = $this->makeStudent();
-        $this->actingAs($student);
+        $this->actingAs($this->unlockTermsFor($student));
 
         $response = $this->get("/learn/{$term->slug}/{$topic->slug}/evaluation");
 
@@ -85,7 +85,7 @@ class AuthorizationTest extends TestCase
         $question = $this->makeNumericQuestion($topic, '3');
         $this->attachQuestion($evaluation, $question);
 
-        $this->actingAs($owner);
+        $this->actingAs($this->unlockTermsFor($owner));
         $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [
             'answers' => [(string) $question->id => '3'],
         ])->assertRedirect();

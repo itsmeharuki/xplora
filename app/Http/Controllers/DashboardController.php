@@ -34,6 +34,7 @@ class DashboardController extends Controller
 
         $terms = Term::query()
             ->published()
+            ->with('unlockedSections:id,name')
             ->with([
                 'topics' => fn ($query) => $query->published()
                     ->orderBy('order')
@@ -44,12 +45,15 @@ class DashboardController extends Controller
 
         $progress = TopicProgress::where('user_id', $user->id)->get()->keyBy('topic_id');
 
-        $termProgress = $terms->map(function (Term $term) use ($progress) {
+        $accessibleTerms = $terms->filter(fn (Term $term) => $user->canAccessTerm($term));
+
+        $termProgress = $terms->map(function (Term $term) use ($progress, $accessibleTerms) {
             $total = $term->topics->count();
             $completed = $term->topics->filter(fn ($topic) => $progress->get($topic->id)?->isCompleted())->count();
 
             return [
                 'id' => $term->id,
+                'locked' => ! $accessibleTerms->contains('id', $term->id),
                 'name' => $term->name,
                 'slug' => $term->slug,
                 'completed' => $completed,
@@ -58,7 +62,7 @@ class DashboardController extends Controller
             ];
         })->values();
 
-        $continue = $this->nextTopic($terms, $progress);
+        $continue = $this->nextTopic($accessibleTerms, $progress);
 
         $recentEvaluationAttempts = EvaluationAttempt::with('topic:id,title,slug,term_id')
             ->where('user_id', $user->id)
@@ -104,13 +108,14 @@ class DashboardController extends Controller
             ->take(6)
             ->values();
 
-        $needsReview = $this->needsReview($terms, $progress, $user->id);
+        $needsReview = $this->needsReview($accessibleTerms, $progress, $user->id);
 
-        $availableAssessment = $terms->map(function (Term $term) {
+        $availableAssessment = $accessibleTerms->map(function (Term $term) use ($user) {
             $assessment = $term->publishedAssessment();
 
             return $assessment ? [
                 'id' => $assessment->id,
+                'lock_reason' => $assessment->lockReason($user),
                 'title' => $assessment->title,
                 'term' => ['name' => $term->name, 'slug' => $term->slug],
                 'question_count' => $assessment->questions()->count(),

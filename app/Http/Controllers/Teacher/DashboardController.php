@@ -6,10 +6,14 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\AssessmentAttempt;
 use App\Models\EvaluationAttempt;
+use App\Models\Term;
 use App\Models\Topic;
 use App\Models\TopicProgress;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -32,6 +36,9 @@ class DashboardController extends Controller
 
         $sectionNames = $sections->pluck('name')->all();
         $search = trim((string) $request->query('search', ''));
+        $sectionId = $request->integer('section');
+        $selectedSection = $sectionId ? $sections->firstWhere('id', $sectionId) : null;
+        abort_if($sectionId && $selectedSection === null, 403);
 
         // Every student of these sections feeds the summary, section counts
         // and pending checks; only the rows shown on this page are paginated.
@@ -45,6 +52,7 @@ class DashboardController extends Controller
         $students = User::query()
             ->where('role', Role::Student->value)
             ->whereIn('section', $sectionNames)
+            ->when($selectedSection, fn ($query) => $query->where('section', $selectedSection->name))
             ->when($search !== '', fn ($query) => $query->where(fn ($where) => $where
                 ->where('username', 'like', '%'.$search.'%')
                 ->orWhere('display_name', 'like', '%'.$search.'%')
@@ -108,7 +116,11 @@ class DashboardController extends Controller
             ];
         })->values();
 
-        $sectionRows = $sections->map(function ($section) use ($allStudents) {
+        $sectionPage = $teacher->sections()->with('unlockedTerms:id')->orderBy('grade_level')->orderBy('name')
+            ->paginate(6, ['sections.*'], 'sections_page');
+        $publishedTerms = Term::published()->orderBy('order')->get(['id', 'name']);
+
+        $sectionRows = $sectionPage->getCollection()->map(function ($section) use ($allStudents, $publishedTerms) {
             $count = $allStudents->filter(fn (User $student) => $student->section === $section->name)->count();
 
             return [
@@ -116,10 +128,18 @@ class DashboardController extends Controller
                 'grade_level' => $section->grade_level,
                 'name' => $section->name,
                 'students' => $count,
+                'terms' => $publishedTerms->map(fn (Term $term) => [
+                    'id' => $term->id,
+                    'name' => $term->name,
+                    'unlocked' => $section->unlockedTerms->contains('id', $term->id),
+                ])->values(),
             ];
         })->values();
 
         $pendingRows = $this->pendingChecks($allIds);
+        $sectionPending = $selectedSection
+            ? $pendingRows->where('section', $selectedSection->name)->values()
+            : $pendingRows;
 
         // The "To check" queue is searchable and paginated; summary.to_check
         // keeps the full count so filtering never hides how much is waiting.
@@ -127,18 +147,18 @@ class DashboardController extends Controller
         $matches = fn (string $haystack) => mb_stripos($haystack, $pendingSearch) !== false;
 
         $filteredPending = $pendingSearch === ''
-            ? $pendingRows
-            : $pendingRows->filter(fn (array $row) => $matches($row['student'])
+            ? $sectionPending
+            : $sectionPending->filter(fn (array $row) => $matches($row['student'])
                 || $matches($row['title'])
                 || $matches($row['kind']))->values();
 
         $pendingPage = max(1, (int) $request->query('pending_page', 1));
-        $pending = new \Illuminate\Pagination\LengthAwarePaginator(
+        $pending = new LengthAwarePaginator(
             $filteredPending->forPage($pendingPage, 8)->values(),
             $filteredPending->count(),
             8,
             $pendingPage,
-            ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath()],
+            ['path' => Paginator::resolveCurrentPath()],
         );
 
         $averages = $evaluations->pluck('average')
@@ -149,7 +169,13 @@ class DashboardController extends Controller
             'sections' => $sectionRows,
             'students' => $rows,
             'pending' => $pending->items(),
-            'filters' => ['search' => $search, 'pending_search' => $pendingSearch],
+            'filters' => ['search' => $search, 'pending_search' => $pendingSearch, 'section' => $selectedSection?->id],
+            'section_options' => $sections,
+            'sections_pagination' => [
+                'current_page' => $sectionPage->currentPage(),
+                'last_page' => $sectionPage->lastPage(),
+                'total' => $sectionPage->total(),
+            ],
             'pagination' => [
                 'current_page' => $students->currentPage(),
                 'last_page' => $students->lastPage(),
@@ -161,7 +187,7 @@ class DashboardController extends Controller
                 'total' => $pending->total(),
             ],
             'summary' => [
-                'sections' => $sectionRows->count(),
+                'sections' => $sections->count(),
                 'students' => $allStudents->count(),
                 'to_check' => $pendingRows->count(),
                 'class_average' => $averages->isNotEmpty() ? (int) round((float) $averages->avg()) : null,
@@ -172,12 +198,12 @@ class DashboardController extends Controller
     /**
      * Submissions from this teacher's students that can be opened and checked.
      *
-     * @param  \Illuminate\Support\Collection<int, int>  $ids
-     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     * @param  Collection<int, int>  $ids
+     * @return Collection<int, array<string, mixed>>
      */
     private function pendingChecks($ids)
     {
-        $evaluationRows = EvaluationAttempt::with('user:id,display_name,username')
+        $evaluationRows = EvaluationAttempt::with('user:id,display_name,username,section')
             ->with('topic:id,title')
             ->whereIn('user_id', $ids)
             ->latest('submitted_at')
@@ -185,6 +211,7 @@ class DashboardController extends Controller
             ->map(fn (EvaluationAttempt $attempt) => [
                 'id' => $attempt->id,
                 'kind' => 'evaluation',
+                'section' => $attempt->user?->section,
                 'title' => $attempt->topic?->title ?: 'Evaluation',
                 'student' => $attempt->user?->displayName() ?: 'Student',
                 'percentage' => $attempt->percentage,
@@ -193,7 +220,7 @@ class DashboardController extends Controller
                 'url' => "/results/evaluations/{$attempt->id}",
             ]);
 
-        $assessmentRows = AssessmentAttempt::with('user:id,display_name,username')
+        $assessmentRows = AssessmentAttempt::with('user:id,display_name,username,section')
             ->with('term:id,name')
             ->whereIn('user_id', $ids)
             ->latest('submitted_at')
@@ -201,6 +228,7 @@ class DashboardController extends Controller
             ->map(fn (AssessmentAttempt $attempt) => [
                 'id' => $attempt->id,
                 'kind' => 'assessment',
+                'section' => $attempt->user?->section,
                 'title' => ($attempt->term?->name ?: 'Term').' assessment',
                 'student' => $attempt->user?->displayName() ?: 'Student',
                 'percentage' => $attempt->percentage,

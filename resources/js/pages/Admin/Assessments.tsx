@@ -41,7 +41,7 @@ export default function Assessments({
     return (
         <AdminLayout title="Term assessments">
             <p className="mb-5 text-sm text-muted">
-                An assessment pulls published questions from each topic in the term. Rebuild it whenever topics change.
+                Assessments update automatically when published lessons change. Questions follow the lesson content, and students unlock each test by completing every topic in its term.
             </p>
 
             <SearchBar
@@ -189,7 +189,7 @@ function AssessmentItem({ assessment }: { assessment: AssessmentRow }) {
                         checked={form.data.rebuild}
                         onChange={(event) => form.setData('rebuild', event.target.checked)}
                     />
-                    Rebuild the question list from published topic questions when saving
+                    Regenerate questions from the latest published lessons when saving
                 </label>
             </form>
         </li>

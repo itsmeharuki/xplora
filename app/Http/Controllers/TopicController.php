@@ -87,6 +87,7 @@ class TopicController extends Controller
             ],
             'assessment' => $assessment ? [
                 'id' => $assessment->id,
+                'lock_reason' => $assessment->lockReason($user),
                 'title' => $assessment->title,
                 'question_count' => $assessment->questions()->count(),
                 'last_result' => $lastAssessmentAttempt ? [

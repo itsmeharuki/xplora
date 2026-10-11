@@ -13,7 +13,8 @@ class SubmitActivityRequest extends FormRequest
         $activity = $topic?->publishedActivity();
 
         return $activity !== null
-            && $topic->isPublished();
+            && $topic->isPublished()
+            && ($this->user()?->can('view', $topic) ?? false);
     }
 
     /**

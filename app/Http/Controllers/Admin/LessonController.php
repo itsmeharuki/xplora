@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\DiscoverLessonVideo;
+use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicActivity;
 use App\Actions\RecordAuditLog;
 use App\Http\Controllers\Controller;
@@ -28,6 +29,7 @@ class LessonController extends Controller
         RecordAuditLog $audit,
         DiscoverLessonVideo $discover,
         GenerateTopicActivity $generate,
+        GenerateTermAssessment $generateAssessment,
     ): RedirectResponse {
         $validated = $request->validated();
 
@@ -88,10 +90,13 @@ class LessonController extends Controller
         }
 
         $generate->handle($topic);
+        $assessment = $generateAssessment->handle($topic->term);
 
         $audit->handle($request->user(), 'lesson.updated', 'topic', $topic->id, ['title' => $topic->title]);
 
-        return back()->with('success', 'Lesson saved.');
+        return back()->with('success', $assessment !== null
+            ? 'Lesson saved. The term assessment is up to date.'
+            : 'Lesson saved. Assessment generation will be available when every published topic has lesson-based questions.');
     }
 
     /**
