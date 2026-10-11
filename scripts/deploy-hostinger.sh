@@ -4,7 +4,7 @@ umask 022
 
 domain_path="${1:?Pass the absolute Hostinger domain directory.}"
 release_id="${2:?Pass the release identifier.}"
-php_bin="${3:-php}"
+php_bin="${3:-/opt/alt/php84/usr/bin/php}"
 
 [[ "$domain_path" == /* && -d "$domain_path" ]]
 [[ "$(basename "$(dirname "$domain_path")")" == domains ]]
@@ -48,7 +48,7 @@ if [[ ! -f "$shared_path/.env" ]]; then
 fi
 
 chmod 600 "$shared_path/.env"
-"$php_bin" -r 'if (PHP_VERSION_ID < 80400 || ! extension_loaded("pdo_mysql")) { fwrite(STDERR, "Select PHP 8.4+ with pdo_mysql in Hostinger, including the SSH PHP binary.\n"); exit(1); }'
+"$php_bin" -r 'if (PHP_VERSION_ID < 80401 || ! extension_loaded("pdo_mysql")) { fwrite(STDERR, "Select PHP 8.4.1+ with pdo_mysql in Hostinger, including the SSH PHP binary.\n"); exit(1); }'
 
 mkdir -p "$release_path" "$shared_path/storage/app/private" "$shared_path/storage/app/public" \
     "$shared_path/storage/framework/cache/data" "$shared_path/storage/framework/sessions" \

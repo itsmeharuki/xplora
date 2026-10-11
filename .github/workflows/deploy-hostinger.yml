@@ -22,7 +22,7 @@ jobs:
       HOSTINGER_USERNAME: ${{ secrets.HOSTINGER_USERNAME }}
       HOSTINGER_PORT: ${{ secrets.HOSTINGER_PORT || '65002' }}
       HOSTINGER_DOMAIN_PATH: ${{ secrets.HOSTINGER_DOMAIN_PATH }}
-      HOSTINGER_PHP_BIN: ${{ vars.HOSTINGER_PHP_BIN || 'php' }}
+      HOSTINGER_PHP_BIN: ${{ vars.HOSTINGER_PHP_BIN || '/opt/alt/php84/usr/bin/php' }}
 
     steps:
       - uses: actions/checkout@v6
@@ -75,6 +75,13 @@ jobs:
           tools: composer:v2
           coverage: none
 
+      - name: Check Hostinger PHP before building
+        run: |
+          set -euo pipefail
+          php_check='echo "Hostinger CLI PHP: ", PHP_VERSION, PHP_EOL; if (PHP_VERSION_ID < 80401 || ! extension_loaded("pdo_mysql")) { fwrite(STDERR, "This release requires PHP 8.4.1+ with pdo_mysql. Set HOSTINGER_PHP_BIN to a compatible Hostinger PHP binary.\n"); exit(1); }'
+          printf -v check_command '%q -r %q' "$HOSTINGER_PHP_BIN" "$php_check"
+          ssh -F "$RUNNER_TEMP/hostinger-ssh/config" hostinger-deploy "$check_command"
+
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
@@ -84,6 +91,7 @@ jobs:
       - name: Build production files
         run: |
           composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader --no-scripts
+          composer check-platform-reqs --no-dev
           npm ci --no-audit --no-fund
           npm run build
           tar --exclude='bootstrap/cache/*.php' \
