@@ -39,12 +39,19 @@ trap cleanup_uploads EXIT
 mkdir -p "$shared_path" "$public_path"
 
 if [[ ! -f "$shared_path/.env" ]]; then
-    if [[ ! -f "$incoming/$release_id.env" ]]; then
+    if [[ -f "$public_path/.env" ]]; then
+        install -m 600 "$public_path/.env" "$shared_path/.env"
+        if [[ -d "$public_path/storage" && ! -L "$public_path/storage" ]]; then
+            mkdir -p "$shared_path/storage"
+            cp -an "$public_path/storage/." "$shared_path/storage/"
+        fi
+        echo 'Using the existing File Manager environment from public_html/.env.'
+    elif [[ -f "$incoming/$release_id.env" ]]; then
+        install -m 600 "$incoming/$release_id.env" "$shared_path/.env"
+    else
         echo 'Set HOSTINGER_ENV from .env.hostinger.example, or create xplora/shared/.env before deploying.' >&2
         exit 1
     fi
-
-    install -m 600 "$incoming/$release_id.env" "$shared_path/.env"
 fi
 
 chmod 600 "$shared_path/.env"
@@ -73,20 +80,14 @@ fi
 "$php_bin" artisan route:cache --no-interaction
 "$php_bin" artisan view:cache --no-interaction
 
-# Preserve Hostinger's existing files before adopting each public asset.
-# The whole Laravel project stays outside the public_html document root.
+# Publish real files: some Hostinger configurations deny public entry-point symlinks.
+# Keep the application and its secrets outside the document root.
+backup_path="$shared_path/public-backups/$release_id"
 shopt -s dotglob nullglob
 for source_path in "$release_path/public/"*; do
     asset_name="$(basename "$source_path")"
     target_path="$public_path/$asset_name"
-    link_path="$app_path/current/public/$asset_name"
-
-    if [[ -L "$target_path" && "$(readlink "$target_path")" == "$link_path" ]]; then
-        continue
-    fi
-
     if [[ -e "$target_path" || -L "$target_path" ]]; then
-        backup_path="$shared_path/public-backups/$release_id"
         mkdir -p "$backup_path"
 
         if [[ "$asset_name" == storage && -d "$target_path" ]]; then
@@ -96,8 +97,31 @@ for source_path in "$release_path/public/"*; do
         mv "$target_path" "$backup_path/$asset_name"
     fi
 
-    ln -s "$link_path" "$target_path"
+    if [[ "$asset_name" == storage ]]; then
+        ln -s "$shared_path/storage/app/public" "$target_path"
+    elif [[ "$asset_name" == index.php ]]; then
+        printf '%s\n' '<?php' '' "require __DIR__.'/../xplora/current/public/index.php';" > "$target_path"
+        chmod 644 "$target_path"
+        "$php_bin" -l "$target_path"
+    else
+        cp -a "$source_path" "$target_path"
+        chmod -R u=rwX,go=rX "$target_path"
+    fi
 done
+
+# Protect files left by an earlier hPanel Git checkout in public_html.
+cat > "$public_path/.htaccess-$release_id" <<'HTACCESS'
+DirectoryIndex index.php
+<FilesMatch "^(\.|artisan$|composer\.|package(-lock)?\.json$|.*\.(sql|sh|ya?ml)$)">
+    Require all denied
+</FilesMatch>
+<IfModule mod_rewrite.c>
+    RewriteRule ^(?:app|bootstrap|config|database|resources|routes|vendor|tests|scripts|public)(?:/|$) - [F,L,NC]
+    RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
+</IfModule>
+HTACCESS
+cat "$public_path/.htaccess" >> "$public_path/.htaccess-$release_id"
+mv -f "$public_path/.htaccess-$release_id" "$public_path/.htaccess"
 
 # Keep the active code in place until every deployment command succeeds.
 ln -s "$release_path" "$app_path/current-$release_id"

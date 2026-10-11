@@ -49,10 +49,20 @@ jobs:
           [[ "$HOSTINGER_DOMAIN_PATH" =~ ^/home/[a-zA-Z0-9_]+/domains/[a-zA-Z0-9.-]+$ ]]
 
           install -d -m 700 "$RUNNER_TEMP/hostinger-ssh"
-          printf '%s\n' "$HOSTINGER_SSH_KEY" > "$RUNNER_TEMP/hostinger-ssh/key"
-          printf '%s\n' "$HOSTINGER_KNOWN_HOSTS" > "$RUNNER_TEMP/hostinger-ssh/known_hosts"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          directory = Path(os.environ['RUNNER_TEMP']) / 'hostinger-ssh'
+          for variable, filename in [('HOSTINGER_SSH_KEY', 'key'), ('HOSTINGER_KNOWN_HOSTS', 'known_hosts')]:
+              value = os.environ[variable].replace('\\n', '\n').replace('\r', '').strip()
+              (directory / filename).write_text(value + '\n')
+          PY
           chmod 600 "$RUNNER_TEMP/hostinger-ssh/"*
-          ssh-keygen -y -f "$RUNNER_TEMP/hostinger-ssh/key" > /dev/null
+          if ! ssh-keygen -y -f "$RUNNER_TEMP/hostinger-ssh/key" > /dev/null; then
+            echo '::error::HOSTINGER_SSH_KEY must contain the complete, unencrypted PRIVATE key, including its BEGIN and END lines. A public key or SSH password cannot be used here.'
+            exit 1
+          fi
 
           cat > "$RUNNER_TEMP/hostinger-ssh/config" <<EOF
           Host hostinger-deploy
@@ -127,6 +137,30 @@ jobs:
           printf -v deploy_command 'bash %q %q %q %q' \
             "$incoming/$release_id.sh" "$HOSTINGER_DOMAIN_PATH" "$release_id" "$HOSTINGER_PHP_BIN"
           ssh -F "$ssh_config" hostinger-deploy "$deploy_command"
+
+      - name: Verify the live website
+        run: |
+          set -euo pipefail
+          domain="${HOSTINGER_DOMAIN_PATH##*/}"
+          for path in /up /; do
+            url="https://$domain$path?deployment=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            passed=false
+            for attempt in 1 2 3 4 5; do
+              status=$(curl --silent --show-error --location --output /dev/null \
+                --write-out '%{http_code}' --connect-timeout 10 --max-time 30 \
+                --header 'Cache-Control: no-cache' "$url") || status=000
+              if [[ "$status" =~ ^2[0-9][0-9]$ ]]; then
+                passed=true
+                break
+              fi
+              echo "Website check $path returned HTTP $status (attempt $attempt/5)."
+              sleep 5
+            done
+            if [[ "$passed" != true ]]; then
+              echo "::error::Deployment files were uploaded, but $path still returns HTTP $status. Check xplora/shared/storage/logs/laravel.log and Hostinger access logs."
+              exit 1
+            fi
+          done
 
       - name: Remove runner credentials
         if: always()
