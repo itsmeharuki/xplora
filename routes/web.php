@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AboutController;
 use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\Admin\AssessmentController as AdminAssessmentController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Admin\TopicController as AdminTopicController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AssessmentController;
 use App\Http\Controllers\AuthenticatedSessionController;
+use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\NewPasswordController;
@@ -22,12 +24,10 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\RegisteredUserController;
 use App\Http\Controllers\ResultController;
-use App\Http\Controllers\TermController;
 use App\Http\Controllers\Teacher\DashboardController as TeacherDashboardController;
+use App\Http\Controllers\TermController;
 use App\Http\Controllers\TopicController;
 use App\Http\Controllers\TopicNoteController;
-use App\Http\Controllers\AboutController;
-use App\Http\Controllers\ContactController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
@@ -167,6 +167,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
     Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
     Route::patch('/users/{userId}/role', [AdminUserController::class, 'updateRole'])->name('users.role');
+    Route::patch('/users/{userId}/approval', [AdminUserController::class, 'updateApproval'])->name('users.approval');
     Route::patch('/users/{userId}/sections', [AdminUserController::class, 'updateSections'])->name('users.sections');
     Route::post('/sections', [AdminSectionController::class, 'store'])->name('sections.store');
 });

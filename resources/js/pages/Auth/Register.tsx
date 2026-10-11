@@ -44,7 +44,7 @@ export default function Register({
     return (
         <AuthLayout
             title="Create your account"
-            subtitle="Just a username and password — that is all we need."
+            subtitle="Register your student details. An admin must accept your account before you can sign in."
         >
             <form onSubmit={submit} className="space-y-5" noValidate>
                 <div className="grid grid-cols-2 gap-4 sm:gap-5">

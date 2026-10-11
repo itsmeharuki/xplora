@@ -348,14 +348,20 @@ async function main() {
     await setType(guestPage, 'input[name="email"]', 'uitest@xplora.test');
     await setType(guestPage, 'input[name="password"]', 'secret-password');
     await setType(guestPage, 'input[name="password_confirmation"]', 'secret-password');
+    await setType(guestPage, 'input[name="id_number"]', 'SMOKE-REGISTER-001');
+    const grade = await guestPage.$eval('select[name="grade_level"]', (select) => [...select.options].find((option) => option.value)?.value);
+    await guestPage.select('select[name="grade_level"]', grade);
+    await guestPage.waitForFunction(() => document.querySelector('select[name="section"]').options.length > 1);
+    const section = await guestPage.$eval('select[name="section"]', (select) => [...select.options].find((option) => option.value)?.value);
+    await guestPage.select('select[name="section"]', section);
     await Promise.all([
-        waitFor(guestPage, pathIs, ['/dashboard'], { label: 'post-register dashboard url' }),
+        waitFor(guestPage, pathIs, ['/login'], { label: 'post-register login url' }),
         guestPage.click('button[type="submit"]'),
     ]);
-    await waitFor(guestPage, bodyIncludes, ['Continue learning'], {
-        label: 'post-register dashboard content',
+    await waitFor(guestPage, bodyIncludes, ['Wait for an admin to accept your account'], {
+        label: 'registration approval message',
     });
-    record('register form creates account and signs in', true);
+    record('register form creates an account awaiting admin approval', true);
     await guestContext.close().catch(() => null);
 
     // --- Forgot password: email link → reset → sign in with new password ---

@@ -13,7 +13,7 @@ import type { SharedProps } from '@/types';
 import AppShell, { type NavItem } from './AppShell';
 
 const links: NavItem[] = [
-    { href: '/admin', label: 'Overview', icon: SquaresFour, exact: true },
+    { href: '/admin', label: 'Dashboard', icon: SquaresFour, exact: true },
     { href: '/admin/terms', label: 'Terms', icon: CalendarBlank },
     { href: '/admin/topics', label: 'Topics', icon: Notebook },
     { href: '/admin/assessments', label: 'Assessments', icon: ClipboardText },

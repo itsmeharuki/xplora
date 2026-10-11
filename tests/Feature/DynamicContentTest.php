@@ -243,6 +243,7 @@ class DynamicContentTest extends TestCase
 
     public function test_topic_editor_exposes_the_generated_game_and_discovered_video(): void
     {
+        config(['xplora.ai.enabled' => false]);
         Http::fake(['www.youtube.com/*' => Http::response($this->youtubeHtml(), 200)]);
 
         $term = $this->makeTerm();

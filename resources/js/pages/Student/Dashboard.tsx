@@ -11,6 +11,7 @@ import {
     Timer,
 } from '@phosphor-icons/react';
 import { Link, usePage } from '@inertiajs/react';
+import DashboardGuide from '@/components/DashboardGuide';
 import Avatar from '@/components/ui/Avatar';
 import StudyDoodle from '@/components/StudyDoodle';
 import Badge from '@/components/ui/Badge';
@@ -78,7 +79,7 @@ const activityMeta = {
         icon: Notebook,
         chip: 'bg-gray-100 text-muted',
         tone: 'gray',
-        label: 'Evaluation',
+        label: 'Topic quiz',
     },
 } as const;
 
@@ -104,6 +105,10 @@ export default function Dashboard({
     const topicsTotal = terms.reduce((sum, term) => sum + term.total, 0);
     const topicsLeft = Math.max(0, topicsTotal - topicsCompleted);
     const overall = topicsTotal > 0 ? Math.round((topicsCompleted / topicsTotal) * 100) : 0;
+    const isFirstVisit = topicsCompleted === 0 && recentActivity.length === 0;
+    const learningHref = continueTarget && topicsLeft > 0
+        ? `/learn/${continueTarget.term.slug}/${continueTarget.topic.slug}`
+        : '/learn';
 
     const summary =
         topicsTotal === 0
@@ -134,7 +139,7 @@ export default function Dashboard({
                             <p className="text-sm font-semibold text-primary-dark">
                                 {greetingForNow()},
                             </p>
-                            <h1 className="truncate text-2xl font-bold text-ink sm:text-3xl">
+                            <h1 className="break-words text-2xl font-bold text-ink sm:text-3xl">
                                 {welcome}
                             </h1>
                             <p className="mt-1 text-sm leading-relaxed text-muted">{summary}</p>
@@ -167,20 +172,20 @@ export default function Dashboard({
                         <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
                             <div className="min-w-0 flex-1">
                                 <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-white/70">
-                                    Continue learning
+                                    {topicsTotal > 0 && topicsLeft === 0 ? 'All topics completed' : isFirstVisit ? 'Start learning' : 'Continue learning'}
                                 </p>
-                                {continueTarget ? (
+                                {continueTarget && topicsLeft > 0 ? (
                                     <>
                                         <h2
                                             id="continue-heading"
-                                            className="mt-3 text-2xl font-normal sm:text-3xl"
+                                            className="mt-3 break-words text-2xl font-normal sm:text-3xl"
                                         >
                                             {continueTarget.topic.title}
                                         </h2>
                                         <div className="mt-3 flex flex-wrap items-center gap-2">
-                                            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/95">
-                                                <Compass size={14} aria-hidden="true" />
-                                                {continueTarget.term.name}
+                                            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/95">
+                                                <Compass size={14} className="shrink-0" aria-hidden="true" />
+                                                <span className="min-w-0 break-words">{continueTarget.term.name}</span>
                                             </span>
                                             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/95">
                                                 <Timer size={14} aria-hidden="true" />
@@ -188,31 +193,35 @@ export default function Dashboard({
                                             </span>
                                         </div>
                                     </>
+                                ) : topicsTotal > 0 ? (
+                                    <h2 id="continue-heading" className="mt-3 text-2xl font-normal sm:text-3xl">You finished every topic!</h2>
                                 ) : (
-                                    <p
-                                        id="continue-heading"
-                                        className="mt-3 max-w-md text-sm leading-relaxed text-white/85"
-                                    >
-                                        No topics published yet. Your next lesson will appear here
-                                        once content is ready.
-                                    </p>
+                                    <h2 id="continue-heading" className="mt-3 text-2xl font-normal sm:text-3xl">Your lessons are coming soon</h2>
                                 )}
 
+                                <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/90">
+                                    {topicsTotal === 0
+                                        ? 'Your teacher will let you know when lessons are published. You can explore Lessons or update your profile while you wait.'
+                                        : topicsLeft === 0
+                                          ? 'Revisit any lesson, review your scores below, or try a term assessment when you are ready.'
+                                          : 'Open this topic, read the lesson, then finish its evaluation (topic quiz) and any mini-game. Your progress is saved automatically.'}
+                                </p>
+
                                 <Link
-                                    href={
-                                        continueTarget
-                                            ? `/learn/${continueTarget.term.slug}/${continueTarget.topic.slug}`
-                                            : '/learn'
-                                    }
+                                    href={learningHref}
                                     className="action-control group mt-5 bg-white py-3 text-primary-dark shadow-card hover:bg-primary-light focus-visible:outline-white"
                                 >
-                                    {continueTarget ? 'Continue' : 'Browse topics'}
+                                    {topicsTotal > 0 && topicsLeft === 0 ? 'Revisit lessons' : continueTarget ? isFirstVisit ? 'Start this lesson' : 'Open next lesson' : 'Explore lessons'}
                                     <ArrowRight
                                         size={16}
                                         weight="duotone"
                                         aria-hidden="true"
                                         className="transition-transform duration-300 group-hover:translate-x-1"
                                     />
+                                </Link>
+                                <Link href="/progress" className="mt-3 flex min-h-11 w-fit items-center gap-2 text-sm font-semibold text-white underline underline-offset-4 focus-visible:outline-white">
+                                    View my progress & scores
+                                    <CaretRight size={16} aria-hidden="true" />
                                 </Link>
                             </div>
 
@@ -237,6 +246,12 @@ export default function Dashboard({
                     </div>
                 </section>
 
+                <DashboardGuide title="New here? How to complete a topic" defaultOpen={isFirstVisit} steps={[
+                    { title: 'Open a lesson', description: 'Use the suggested lesson above, or choose a term and topic in Lessons.', href: '/learn', action: 'Browse lessons' },
+                    { title: 'Read, then practice', description: 'Read each lesson step to unlock practice. Finish the evaluation (topic quiz) and any mini-game.' },
+                    { title: 'See your progress', description: 'Completed topics and scores appear in My progress. Term assessments cover several topics.', href: '/progress', action: 'Open my progress' },
+                ]} />
+
                 {/* At-a-glance metrics */}
                 <section aria-label="Learning at a glance">
                     <div className="stagger-enter grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -246,6 +261,7 @@ export default function Dashboard({
                             label="Topics done"
                             tone="primary"
                             hint={topicsTotal > 0 ? `${overall}% of the course` : undefined}
+                            href="/progress"
                         />
                         <StatCard
                             icon={Timer}
@@ -253,6 +269,7 @@ export default function Dashboard({
                             label="Topics left"
                             tone={topicsLeft === 0 && topicsTotal > 0 ? 'primary' : 'neutral'}
                             hint={topicsLeft === 0 && topicsTotal > 0 ? 'All caught up' : undefined}
+                            href="/learn"
                         />
                         <StatCard
                             icon={ArrowClockwise}
@@ -260,29 +277,28 @@ export default function Dashboard({
                             label="To review"
                             tone={needsReview.length > 0 ? 'accent' : 'neutral'}
                             hint={needsReview.length > 0 ? 'Worth another look' : 'Nothing pending'}
+                            href={needsReview.length > 0 ? '#review-section' : '/progress'}
                         />
                         <StatCard
                             icon={ClipboardText}
                             value={assessments.length}
-                            label="Assessments"
+                            label="Term assessments"
                             tone="primary"
-                            hint={assessments.length > 0 ? 'Ready to take' : undefined}
+                            hint={assessments.length > 0 ? 'Available term tests' : 'None published yet'}
+                            href="#assessment-section"
                         />
                     </div>
                 </section>
 
                 <div className="stagger-enter grid gap-6 lg:grid-cols-5">
                     {/* Your progress */}
-                    <section aria-labelledby="progress-heading" className="lg:col-span-3">
+                    <section aria-labelledby="progress-heading" className="min-w-0 lg:col-span-3">
                         <Card className="h-full">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <CardTitle id="progress-heading">Your progress</CardTitle>
-                                {topicsTotal > 0 && (
-                                    <span className="text-sm font-semibold text-primary-dark">
-                                        {pluralize(topicsCompleted, 'topic')} completed
-                                    </span>
-                                )}
+                                <Link href="/progress" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-dark underline underline-offset-4">View all scores</Link>
                             </div>
+                            <p className="mt-1 text-sm text-muted">Choose a term below to open its topics.</p>
                             {terms.length === 0 ? (
                                 <EmptyState
                                     title="No terms available yet"
@@ -303,6 +319,7 @@ export default function Dashboard({
                                                     value={term.percentage}
                                                 />
                                             </span>
+                                            <span className="shrink-0 text-xs font-semibold text-primary-dark">View topics</span>
                                             <CaretRight
                                                 size={16}
                                                 weight="duotone"
@@ -317,14 +334,14 @@ export default function Dashboard({
                     </section>
 
                     {/* Needs review */}
-                    <section aria-labelledby="review-heading" className="lg:col-span-2">
+                    <section id="review-section" tabIndex={-1} aria-labelledby="review-heading" className="min-w-0 scroll-mt-36 lg:col-span-2">
                         <Card className="h-full">
                             <CardTitle id="review-heading">Needs review</CardTitle>
                             {needsReview.length === 0 ? (
                                 <EmptyState
                                     icon={CheckCircle}
-                                    title="All caught up"
-                                    description="Topics you struggle with will be suggested here."
+                                    title="No topics need review yet"
+                                    description="If a quiz score is below its passing score, you can reopen the lesson here and practice again."
                                     className="mt-3 py-8"
                                 />
                             ) : (
@@ -391,7 +408,7 @@ export default function Dashboard({
                                     })}
                                     {needsReview.length > 5 && (
                                         <li className="pt-1 text-center text-xs font-semibold text-muted">
-                                            +{needsReview.length - 5} more to review
+                                            <Link href="/progress" className="inline-flex min-h-11 items-center text-primary-dark underline underline-offset-4">View scores for {needsReview.length - 5} more topics</Link>
                                         </li>
                                     )}
                                 </ul>
@@ -402,14 +419,14 @@ export default function Dashboard({
 
                 <div className="stagger-enter grid gap-6 lg:grid-cols-2">
                     {/* Recent activity */}
-                    <section aria-labelledby="activity-heading">
+                    <section aria-labelledby="activity-heading" className="min-w-0">
                         <Card className="h-full">
                             <CardTitle id="activity-heading">Recent activity</CardTitle>
                             {recentActivity.length === 0 ? (
                                 <EmptyState
                                     icon={Compass}
-                                    title="Nothing here yet"
-                                    description="Finish a lesson or evaluation and it will show up here."
+                                    title="Your learning history starts here"
+                                    description="Completed topics and submitted quizzes will appear here. Start with the suggested lesson above."
                                     className="mt-3 py-8"
                                 />
                             ) : (
@@ -461,11 +478,12 @@ export default function Dashboard({
                     </section>
 
                     {/* Term assessments — administrators check work instead of taking it */}
-                    <section aria-labelledby="assessments-heading">
+                    <section id="assessment-section" tabIndex={-1} aria-labelledby="assessments-heading" className="min-w-0 scroll-mt-36">
                         <Card className="h-full">
                             <CardTitle id="assessments-heading">
                                 {canTake ? 'Term assessments' : 'Checking students'}
                             </CardTitle>
+                            {canTake && <p className="mt-2 text-sm leading-relaxed text-muted">These tests cover several topics in a term. Review the lessons first, then choose a test when you feel ready.</p>}
                             {!canTake ? (
                                 <EmptyState
                                     icon={ClipboardText}
@@ -504,7 +522,7 @@ export default function Dashboard({
                                                     />
                                                 </span>
                                                 <span className="min-w-0 flex-1">
-                                                    <span className="block truncate text-sm font-semibold text-ink">
+                                                    <span className="block break-words text-sm font-semibold text-ink">
                                                         {assessment.title}
                                                     </span>
                                                     <span className="block truncate text-xs text-muted">
@@ -515,8 +533,8 @@ export default function Dashboard({
                                                         )}
                                                     </span>
                                                 </span>
-                                                <span className="hidden shrink-0 text-xs font-bold text-primary-dark sm:inline">
-                                                    Start
+                                                <span className="shrink-0 text-xs font-bold text-primary-dark">
+                                                    Open test
                                                 </span>
                                                 <CaretRight
                                                     size={16}

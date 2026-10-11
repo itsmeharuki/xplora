@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import AppShell, { type NavItem } from './AppShell';
 
 const nav: NavItem[] = [
-    { href: '/teacher', label: 'My students', icon: ChartLineUp, exact: true },
+    { href: '/teacher', label: 'Dashboard', icon: ChartLineUp, exact: true },
     { href: '/profile', label: 'Profile', icon: User },
 ];
 

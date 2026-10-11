@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\Role;
 use App\Models\Section;
 use App\Models\User;
@@ -13,7 +14,7 @@ class AuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_student_can_register_with_a_username_and_password(): void
+    public function test_student_registration_waits_for_admin_approval(): void
     {
         $section = Section::create(['grade_level' => 'Grade 10', 'name' => 'Amarillo']);
 
@@ -24,12 +25,14 @@ class AuthTest extends TestCase
             'id_number' => '2026-0001',
             'grade_level' => $section->grade_level,
             'section' => $section->name,
-        ])->assertRedirect('/dashboard');
+        ])->assertRedirect('/login')->assertSessionHas('success');
 
         $user = User::where('username', 'joseph10')->first();
 
         $this->assertNotNull($user);
         $this->assertSame(Role::Student, $user->role);
+        $this->assertSame(ApprovalStatus::Pending, $user->approval_status);
+        $this->assertGuest();
         $this->assertSame('2026-0001', $user->id_number);
         $this->assertSame('Grade 10', $user->grade_level);
         $this->assertSame('Amarillo', $user->section);
@@ -50,11 +53,9 @@ class AuthTest extends TestCase
             ...$registration,
             'username' => 'taken',
             'id_number' => '2026-0002',
-        ])->assertRedirect('/dashboard');
+        ])->assertRedirect('/login');
 
-        // Signing out puts us back in the guest group so the duplicate
-        // username is actually validated.
-        $this->post('/logout')->assertRedirect('/');
+        $this->assertGuest();
 
         $this->post('/register', [
             ...$registration,
@@ -114,9 +115,9 @@ class AuthTest extends TestCase
         ];
 
         $this->post('/register', [...$registration, 'username' => 'idowner'])
-            ->assertRedirect('/dashboard');
+            ->assertRedirect('/login');
 
-        $this->post('/logout')->assertRedirect('/');
+        $this->assertGuest();
 
         $this->post('/register', [...$registration, 'username' => 'idother'])
             ->assertSessionHasErrors('id_number');

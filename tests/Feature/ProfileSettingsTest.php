@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\Role;
+use App\Models\Section;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -179,7 +181,7 @@ class ProfileSettingsTest extends TestCase
 
     public function test_registering_with_an_email_persists_it(): void
     {
-        $section = \App\Models\Section::create(['grade_level' => 'Grade 10', 'name' => 'Amarillo']);
+        $section = Section::create(['grade_level' => 'Grade 10', 'name' => 'Amarillo']);
 
         $this->post('/register', [
             'username' => 'emailee',
@@ -189,11 +191,13 @@ class ProfileSettingsTest extends TestCase
             'id_number' => '2026-0005',
             'grade_level' => $section->grade_level,
             'section' => $section->name,
-        ])->assertRedirect('/dashboard');
+        ])->assertRedirect('/login');
 
         $user = User::where('username', 'emailee')->first();
 
         $this->assertNotNull($user);
         $this->assertSame('emailee@xplora.test', $user->email);
+        $this->assertSame(ApprovalStatus::Pending, $user->approval_status);
+        $this->assertGuest();
     }
 }

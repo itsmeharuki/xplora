@@ -2,12 +2,12 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\Role;
 use App\Models\Section;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 
@@ -49,7 +49,7 @@ class RegisterRequest extends FormRequest
     }
 
     /**
-     * Create a new user and log them in.
+     * Create a student account awaiting administrator approval.
      *
      * @return array{user: User}
      */
@@ -61,14 +61,11 @@ class RegisterRequest extends FormRequest
             'display_name' => $this->input('display_name') ?: null,
             'password' => Hash::make($this->string('password')->toString()),
             'role' => Role::Student,
+            'approval_status' => ApprovalStatus::Pending,
             'id_number' => $this->string('id_number')->toString(),
             'grade_level' => $this->string('grade_level')->toString(),
             'section' => $this->string('section')->toString(),
         ]);
-
-        Auth::login($user);
-
-        $this->session()->regenerate();
 
         return ['user' => $user];
     }

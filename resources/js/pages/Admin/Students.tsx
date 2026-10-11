@@ -87,7 +87,7 @@ export default function Students({
                     value={summary.attempts}
                     label="Attempts submitted"
                     tone="primary"
-                    hint="Waiting to be checked"
+                    hint="Automatically scored submissions"
                 />
             </div>
 
@@ -157,9 +157,13 @@ export default function Students({
                                                         : 'text-muted',
                                                 )}
                                             >
-                                                {student.evaluations_average ?? student.assessments_average ?? '—'}%
+                                                {student.evaluations_average !== null
+                                                    ? `${student.evaluations_average}%`
+                                                    : student.assessments_average !== null
+                                                      ? `${student.assessments_average}%`
+                                                      : '—'}
                                             </span>
-                                            <span className="block text-[11px] text-muted">Average</span>
+                                            <span className="block text-[11px] text-muted">{student.evaluations_average !== null ? 'Quiz average' : student.assessments_average !== null ? 'Term test avg.' : 'No scores yet'}</span>
                                         </span>
                                         <span className="hidden text-right md:block">
                                             <span className="block text-xs font-semibold text-muted">

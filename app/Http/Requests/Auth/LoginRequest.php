@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -36,11 +37,27 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('username', 'password'), $this->boolean('remember'))) {
+        $message = 'Those credentials do not match an account.';
+
+        $authenticated = Auth::attemptWhen(
+            $this->only('username', 'password'),
+            function (User $user) use (&$message): bool {
+                if (! $user->isApproved()) {
+                    $message = $user->approval_status->signInMessage();
+
+                    return false;
+                }
+
+                return true;
+            },
+            $this->boolean('remember'),
+        );
+
+        if (! $authenticated) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'username' => 'Those credentials do not match an account.',
+                'username' => $message,
             ]);
         }
 

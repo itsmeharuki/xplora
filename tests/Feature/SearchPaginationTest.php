@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Models\EvaluationAttempt;
 use App\Models\Section;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -39,7 +40,7 @@ class SearchPaginationTest extends TestCase
      */
     private function makeEvaluationAttempt(User $student, $evaluation, $topic, int $n): void
     {
-        \App\Models\EvaluationAttempt::create([
+        EvaluationAttempt::create([
             'user_id' => $student->id,
             'evaluation_id' => $evaluation->id,
             'topic_id' => $topic->id,
@@ -141,8 +142,8 @@ class SearchPaginationTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/Users')
-                ->has('users', 4)
-                ->where('pagination.total', 4)
+                ->has('users', 3)
+                ->where('pagination.total', 3)
                 ->where('filters.search', ''));
 
         $this->get('/admin/users?search=bob')

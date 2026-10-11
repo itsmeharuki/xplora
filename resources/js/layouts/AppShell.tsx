@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { IconProps } from '@phosphor-icons/react';
-import { SignOut } from '@phosphor-icons/react';
+import { List, SignOut, X } from '@phosphor-icons/react';
+import { useEffect, useRef, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import Flash from '@/components/ui/Flash';
@@ -30,8 +31,8 @@ function navLinkClass(active: boolean): string {
 }
 
 /**
- * E-learning shell: fixed sidebar on desktop, top bar plus bottom/tab
- * navigation on mobile. Shared by the student and administration layouts
+ * E-learning shell: fixed sidebar on desktop, a full mobile menu and
+ * bottom navigation for short labels. Shared by the role layouts
  * so every role gets the same navigation model.
  */
 export default function AppShell({
@@ -46,14 +47,48 @@ export default function AppShell({
     const page = usePage<SharedProps>();
     const user = page.props.auth.user;
     const url = page.url;
+    const pathname = url.split(/[?#]/)[0];
+    const [menuOpen, setMenuOpen] = useState(false);
+    const menuButton = useRef<HTMLButtonElement>(null);
+    const activeItem = nav.find((item) => isActive(pathname, item));
+
+    useEffect(() => {
+        setMenuOpen(false);
+    }, [url]);
+
+    useEffect(() => {
+        if (!menuOpen) return;
+
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setMenuOpen(false);
+                menuButton.current?.focus();
+            }
+        };
+        const desktop = window.matchMedia('(min-width: 1024px)');
+        const closeOnDesktop = () => {
+            if (desktop.matches) setMenuOpen(false);
+        };
+
+        document.addEventListener('keydown', closeOnEscape);
+        desktop.addEventListener('change', closeOnDesktop);
+
+        return () => {
+            document.removeEventListener('keydown', closeOnEscape);
+            desktop.removeEventListener('change', closeOnDesktop);
+        };
+    }, [menuOpen]);
 
     // A bottom bar stays comfortable up to six short items (the student nav
     // has exactly six). Longer navigation — e.g. administration with Users
-    // and Settings — falls back to the scrollable tab row.
-    const useBottomBar = nav.length <= 6;
+    // and Settings — uses the full menu above the current page label.
+    const useBottomBar = nav.length <= 6 && nav.every((item) => item.label.length <= 12);
 
     return (
         <div className="cartoon-workspace whiteboard-surface relative isolate min-h-screen lg:pl-64">
+            <a href="#main-content" className="action-control fixed left-4 top-4 z-50 -translate-y-24 bg-white text-primary-dark shadow-soft focus:translate-y-0">
+                Skip to content
+            </a>
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-20 h-[760px] overflow-hidden lg:left-64 lg:top-0">
                 <WhiteboardDoodles className="workspace-doodles" />
             </div>
@@ -70,7 +105,7 @@ export default function AppShell({
 
                 <nav aria-label="Primary" className="flex-1 space-y-1.5 overflow-y-auto px-4">
                     {nav.map((item) => {
-                        const active = isActive(url, item);
+                        const active = isActive(pathname, item);
                         const Icon = item.icon;
 
                         return (
@@ -81,7 +116,7 @@ export default function AppShell({
                                 className={navLinkClass(active)}
                             >
                                 <Icon aria-hidden="true" size={22} weight={active ? 'fill' : 'duotone'} className="nav-sticker" />
-                                {item.label}
+                                <span className="min-w-0">{item.label}</span>
                             </Link>
                         );
                     })}
@@ -127,7 +162,7 @@ export default function AppShell({
                     <Logo />
                     <div className="flex items-center gap-2">
                         {badge && (
-                            <span className="rounded-full bg-accent/25 px-2.5 py-1 text-[10px] font-bold text-[#8a6d00]">
+                            <span className="hidden rounded-full bg-accent/25 px-2.5 py-1 text-[10px] font-bold text-[#8a6d00] sm:inline-block">
                                 {badge}
                             </span>
                         )}
@@ -142,24 +177,42 @@ export default function AppShell({
                                 size="sm"
                             />
                         </Link>
+                        <button
+                            ref={menuButton}
+                            type="button"
+                            aria-expanded={menuOpen}
+                            aria-controls="workspace-menu"
+                            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                            onClick={() => setMenuOpen((open) => !open)}
+                            className="flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm font-semibold text-primary-dark hover:bg-primary-light"
+                        >
+                            {menuOpen ? <X size={20} aria-hidden="true" /> : <List size={20} aria-hidden="true" />}
+                            Menu
+                        </button>
                     </div>
                 </div>
 
-                {/* Scrollable tab row for longer navs (e.g. administration) */}
-                {!useBottomBar && (
-                    <nav aria-label="Primary" className="overflow-x-auto border-t border-line/70">
-                        <ul className="flex gap-1 px-3 py-2">
+                {!useBottomBar && !menuOpen && (
+                    <p className="border-t border-line/70 px-4 py-2 text-xs text-muted">
+                        You are in <span className="font-semibold text-ink">{activeItem?.label ?? 'your workspace'}</span>
+                    </p>
+                )}
+                {menuOpen && (
+                    <nav id="workspace-menu" aria-label="Workspace menu" className="max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain border-t border-line/70 px-3 py-2">
+                        <p className="px-3.5 py-2 text-xs font-semibold text-muted">{user?.role_label ?? badge ?? 'Your workspace'}</p>
+                        <ul className="grid gap-1 sm:grid-cols-2">
                             {nav.map((item) => {
-                                const active = isActive(url, item);
+                                const active = isActive(pathname, item);
                                 const Icon = item.icon;
 
                                 return (
                                     <li key={item.href}>
                                         <Link
                                             href={item.href}
+                                            onClick={() => setMenuOpen(false)}
                                             aria-current={active ? 'page' : undefined}
                                             className={cn(
-                                                'group flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition',
+                                                'group flex min-h-12 items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium transition',
                                                 active
                                                     ? 'bg-primary-light text-primary-dark'
                                                     : 'text-muted hover:bg-primary-light/60',
@@ -169,14 +222,18 @@ export default function AppShell({
                                                 aria-hidden="true"
                                                 size={18}
                                                 weight={active ? 'fill' : 'duotone'}
-                                                className="nav-sticker"
+                                                className="nav-sticker shrink-0"
                                             />
-                                            {item.label}
+                                            <span className="min-w-0">{item.label}</span>
                                         </Link>
                                     </li>
                                 );
                             })}
                         </ul>
+                        <Link href="/logout" method="post" as="button" className="mt-2 flex min-h-11 w-full items-center gap-3 border-t border-line px-3.5 py-3 text-sm font-semibold text-muted hover:text-primary-dark">
+                            <SignOut size={18} aria-hidden="true" />
+                            Sign out
+                        </Link>
                     </nav>
                 )}
             </header>
@@ -191,7 +248,7 @@ export default function AppShell({
                     <Flash />
                 </div>
                 {/* Keyed by URL so every navigation replays the enter transition. */}
-                <main key={url} className="page-enter">
+                <main id="main-content" tabIndex={-1} key={url} className="page-enter scroll-mt-36">
                     {children}
                 </main>
             </div>
@@ -204,7 +261,7 @@ export default function AppShell({
                 >
                     <ul className="mx-auto flex max-w-lg">
                         {nav.map((item) => {
-                            const active = isActive(url, item);
+                            const active = isActive(pathname, item);
                             const Icon = item.icon;
 
                             return (

@@ -62,6 +62,10 @@ export default function StatCard({
     );
 
     if (href) {
+        if (href.startsWith('#')) {
+            return <a href={href} className={classes}>{body}</a>;
+        }
+
         return (
             <Link href={href} className={classes}>
                 {body}

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\Role;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -12,17 +13,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['username', 'email', 'password', 'role', 'display_name', 'avatar', 'grade_level', 'section', 'id_number'])]
+#[Fillable(['username', 'email', 'password', 'role', 'display_name', 'avatar', 'grade_level', 'section', 'id_number', 'approval_status'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    protected $attributes = [
+        'approval_status' => ApprovalStatus::Approved->value,
+    ];
+
     protected function casts(): array
     {
         return [
             'role' => Role::class,
+            'approval_status' => ApprovalStatus::class,
             'password' => 'hashed',
             'last_login_at' => 'datetime',
         ];
@@ -53,6 +59,11 @@ class User extends Authenticatable
     public function isContentAdmin(): bool
     {
         return $this->role->canManageContent();
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->approval_status === ApprovalStatus::Approved;
     }
 
     public function isSystemAdmin(): bool

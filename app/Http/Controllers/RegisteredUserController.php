@@ -31,12 +31,15 @@ class RegisteredUserController extends Controller
     }
 
     /**
-     * Create a new account and sign the student in.
+     * Submit a registration for administrator approval.
      */
     public function store(RegisterRequest $request): RedirectResponse
     {
         $request->save();
 
-        return redirect()->route('dashboard');
+        return redirect()->route('login')->with(
+            'success',
+            'Registration submitted. Wait for an admin to accept your account before signing in.',
+        );
     }
 }

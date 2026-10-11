@@ -8,11 +8,11 @@ import TeacherLayout from './TeacherLayout';
 
 const navItems: NavItem[] = [
     { href: '/dashboard', label: 'Home', icon: House, exact: true },
-    { href: '/learn', label: 'Learn', icon: Compass },
+    { href: '/learn', label: 'Lessons', icon: Compass },
     { href: '/progress', label: 'Progress', icon: ChartLineUp },
     { href: '/profile', label: 'Profile', icon: User },
     { href: '/about', label: 'About', icon: Info },
-    { href: '/contact', label: 'Contact', icon: EnvelopeSimple },
+    { href: '/contact', label: 'Help', icon: EnvelopeSimple },
 ];
 
 /**

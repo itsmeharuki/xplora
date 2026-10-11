@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -48,5 +49,15 @@ class UserFactory extends Factory
     public function systemAdmin(): static
     {
         return $this->state(fn () => ['role' => Role::SystemAdmin]);
+    }
+
+    public function pending(): static
+    {
+        return $this->state(fn () => ['approval_status' => ApprovalStatus::Pending]);
+    }
+
+    public function rejected(): static
+    {
+        return $this->state(fn () => ['approval_status' => ApprovalStatus::Rejected]);
     }
 }

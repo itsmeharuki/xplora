@@ -1,4 +1,5 @@
 import {
+    ArrowRight,
     CalendarBlank,
     CaretRight,
     ChartBar,
@@ -9,6 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
+import DashboardGuide from '@/components/DashboardGuide';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import Card, { CardTitle } from '@/components/ui/Card';
@@ -144,7 +146,7 @@ export default function Dashboard({
             <div className="space-y-6">
                 <header>
                     <p className="text-sm font-semibold text-primary-dark">Your classes</p>
-                    <h1 className="text-2xl font-bold text-ink sm:text-3xl">My students</h1>
+                    <h1 className="text-2xl font-bold text-ink sm:text-3xl">Teacher dashboard</h1>
                     <p className="mt-1 text-sm leading-relaxed text-muted">
                         {sections.length === 0
                             ? 'No sections have been assigned to you yet — ask your administrator.'
@@ -155,6 +157,37 @@ export default function Dashboard({
                     </p>
                 </header>
 
+                <section aria-labelledby="teacher-next-heading" className="study-banner rounded-3xl p-5 sm:p-6">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-white/75">Start here</p>
+                    <h2 id="teacher-next-heading" className="mt-2 text-xl font-bold sm:text-2xl">
+                        {sections.length === 0 ? 'Your classes need to be assigned' : summary.to_check > 0 ? 'Review your students’ work' : 'Get to know your class progress'}
+                    </h2>
+                    <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/90">
+                        {sections.length === 0
+                            ? 'Ask your system administrator to open Users, find your teacher account, and assign your sections. Your students will appear here after that.'
+                            : summary.to_check > 0
+                              ? `${pluralize(summary.to_check, 'submission')} available. Scores are calculated automatically. Open a submission to see the answers and feedback.`
+                              : 'Open a student to see their completed topics and scores. Submitted quizzes and term tests will appear here as your class starts learning.'}
+                    </p>
+                    {sections.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-3">
+                            <a href={summary.to_check > 0 ? '#submissions-section' : '#students-section'} className="action-control bg-white text-primary-dark hover:bg-primary-light focus-visible:outline-white">
+                                {summary.to_check > 0 ? 'View student submissions' : 'View my students'}
+                                <ArrowRight size={18} aria-hidden="true" />
+                            </a>
+                            <a href={summary.to_check > 0 ? '#students-section' : '#submissions-section'} className="action-control border border-white/40 text-white hover:bg-white/10 focus-visible:outline-white">
+                                {summary.to_check > 0 ? 'View my students' : 'View submissions'}
+                            </a>
+                        </div>
+                    )}
+                </section>
+
+                <DashboardGuide title="New here? How to use your teacher dashboard" defaultOpen={sections.length === 0} steps={[
+                    { title: 'Check your assigned classes', description: 'Only students in your assigned sections appear here. Contact your administrator if a section is missing.' },
+                    { title: 'Open a student', description: 'Search by name, username or section, then choose View progress to see their learning record.', href: '#students-section', action: 'Find a student' },
+                    { title: 'Review submitted answers', description: 'Open a quiz or term test to see its automatic score and answer feedback. Submissions remain available after you open them.', href: '#submissions-section', action: 'View submissions' },
+                ]} />
+
                 <section aria-label="Class at a glance">
                     <div className="stagger-enter grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                         <StatCard
@@ -163,6 +196,7 @@ export default function Dashboard({
                             label="Sections"
                             tone="neutral"
                             hint="Assigned to you"
+                            href={sections.length > 0 ? '#sections-section' : undefined}
                         />
                         <StatCard
                             icon={UsersThree}
@@ -170,13 +204,15 @@ export default function Dashboard({
                             label="Students"
                             tone="primary"
                             hint="In your sections"
+                            href="#students-section"
                         />
                         <StatCard
                             icon={Eye}
                             value={summary.to_check}
-                            label="To check"
+                            label="Submissions"
                             tone={summary.to_check > 0 ? 'accent' : 'neutral'}
-                            hint={summary.to_check > 0 ? 'Submissions waiting' : 'All checked'}
+                            hint={summary.to_check > 0 ? 'Open to review answers' : 'None submitted yet'}
+                            href="#submissions-section"
                         />
                         <StatCard
                             icon={Target}
@@ -189,15 +225,15 @@ export default function Dashboard({
                 </section>
 
                 {sections.length > 0 && (
-                    <section aria-labelledby="sections-heading">
+                    <section id="sections-section" tabIndex={-1} aria-labelledby="sections-heading" className="scroll-mt-36">
                         <Card>
                             <CardTitle id="sections-heading">Sections you handle</CardTitle>
                             <ul className="mt-4 flex flex-wrap gap-2">
                                 {sections.map((section) => (
-                                    <li key={section.id}>
-                                        <span className="inline-flex items-center gap-2 rounded-full border border-line bg-canvas px-3 py-1.5 text-sm font-semibold text-ink">
-                                            <span className="text-muted">{section.grade_level}</span>
-                                            {section.name}
+                                    <li key={section.id} className="max-w-full">
+                                        <span className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border border-line bg-canvas px-3 py-1.5 text-sm font-semibold text-ink">
+                                            <span className="min-w-0 break-words text-muted">{section.grade_level}</span>
+                                            <span className="min-w-0 break-words">{section.name}</span>
                                             <span className="rounded-full bg-primary-light px-2 py-0.5 text-xs font-bold text-primary-dark">
                                                 {section.students}
                                             </span>
@@ -213,7 +249,7 @@ export default function Dashboard({
                     {/* Students */}
                     {/* min-w-0: grid items default to a content-based minimum — a
                         long display name would otherwise widen the whole column. */}
-                    <section aria-labelledby="students-heading" className="min-w-0 lg:col-span-3">
+                    <section id="students-section" tabIndex={-1} aria-labelledby="students-heading" className="min-w-0 scroll-mt-36 lg:col-span-3">
                         <Card className="h-full">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <CardTitle id="students-heading">Students</CardTitle>
@@ -225,10 +261,12 @@ export default function Dashboard({
                             <SearchBar
                                 className="mt-4"
                                 value={search}
+                                label="Find a student"
                                 onChange={setSearch}
                                 onSearch={onSearch}
-                                placeholder="Search students…"
+                                placeholder="Name, username or section…"
                             />
+                            <p className="mt-2 text-xs leading-relaxed text-muted">Open a student to view completed topics, quiz scores and submitted answers.</p>
 
                             {students.length === 0 ? (
                                 <EmptyState
@@ -250,9 +288,9 @@ export default function Dashboard({
                                         <li key={student.id}>
                                             <Link
                                                 href={`/admin/students/${student.id}`}
-                                                className="group flex flex-col gap-3 rounded-2xl border border-line px-4 py-3 transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card sm:flex-row sm:items-center sm:gap-4"
+                                                className="group flex flex-col gap-3 rounded-2xl border border-line px-4 py-3 transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card"
                                             >
-                                                <span className="flex min-w-0 items-center gap-3 sm:w-64">
+                                                <span className="flex min-w-0 items-center gap-3">
                                                     <Avatar
                                                         avatar={student.avatar}
                                                         name={student.name}
@@ -279,7 +317,7 @@ export default function Dashboard({
                                                     />
                                                 </span>
 
-                                                <span className="flex shrink-0 items-center gap-4 text-right">
+                                                <span className="flex flex-wrap items-center gap-4 text-right">
                                                     <span className="text-center">
                                                         <span className="block text-sm font-bold text-ink">
                                                             {student.evaluations_taken +
@@ -299,15 +337,17 @@ export default function Dashboard({
                                                                     : 'text-muted',
                                                             )}
                                                         >
-                                                            {student.evaluations_average ??
-                                                                student.assessments_average ??
-                                                                '—'}
-                                                            %
+                                                            {student.evaluations_average !== null
+                                                                ? `${student.evaluations_average}%`
+                                                                : student.assessments_average !== null
+                                                                  ? `${student.assessments_average}%`
+                                                                  : '—'}
                                                         </span>
                                                         <span className="block text-[11px] text-muted">
-                                                            Average
+                                                            {student.evaluations_average !== null ? 'Quiz average' : student.assessments_average !== null ? 'Term test avg.' : 'No scores yet'}
                                                         </span>
                                                     </span>
+                                                    <span className="ml-auto text-xs font-semibold text-primary-dark">View progress</span>
                                                     <CaretRight
                                                         size={16}
                                                         weight="duotone"
@@ -331,20 +371,22 @@ export default function Dashboard({
                         </Card>
                     </section>
 
-                    {/* Submissions to check */}
-                    <section aria-labelledby="checking-heading" className="min-w-0 lg:col-span-2">
+                    {/* Submitted work stays available for review. */}
+                    <section id="submissions-section" tabIndex={-1} aria-labelledby="checking-heading" className="min-w-0 scroll-mt-36 lg:col-span-2">
                         <Card className="h-full">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <CardTitle id="checking-heading">To check</CardTitle>
+                                <CardTitle id="checking-heading">Student submissions</CardTitle>
                                 {summary.to_check > 0 && (
                                     <span className="text-sm font-semibold text-primary-dark">
                                         {pluralize(summary.to_check, 'submission')}
                                     </span>
                                 )}
                             </div>
+                            <p className="mt-2 text-xs leading-relaxed text-muted">Automatically scored quizzes and term tests. Open one to review answers; it stays in this list afterward.</p>
 
                             <SearchBar
                                 value={pendingSearch}
+                                label="Find a submission"
                                 onChange={setPendingSearch}
                                 onSearch={onPendingSearch}
                                 placeholder="Search submissions…"
@@ -354,7 +396,7 @@ export default function Dashboard({
                             {pending.length === 0 ? (
                                 <EmptyState
                                     icon={ClipboardText}
-                                    title={filters.pending_search ? 'No submissions match your search' : 'Nothing waiting'}
+                                    title={filters.pending_search ? 'No submissions match your search' : 'No submissions yet'}
                                     description={
                                         filters.pending_search
                                             ? 'Try a different keyword.'
@@ -368,36 +410,40 @@ export default function Dashboard({
                                         <li key={`${row.kind}-${row.id}`}>
                                             <Link
                                                 href={row.url}
-                                                className="group flex items-center gap-3 rounded-2xl border border-line px-3 py-2.5 transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card"
+                                                className="group flex flex-col gap-3 rounded-2xl border border-line px-3 py-3 transition hover:-translate-y-0.5 hover:border-primary hover:bg-canvas hover:shadow-card"
                                             >
                                                 <span className="min-w-0 flex-1">
-                                                    <span className="block truncate text-sm font-semibold text-ink">
+                                                    <span className="block break-words text-sm font-semibold text-ink">
                                                         {row.student}
                                                     </span>
-                                                    <span className="block truncate text-xs text-muted">
+                                                    <span className="mt-1 block break-words text-xs leading-relaxed text-muted">
                                                         {row.title} ·{' '}
                                                         {row.submitted_at
                                                             ? relativeTime(row.submitted_at)
                                                             : 'no date'}
                                                     </span>
+                                                    <span className="mt-1 block text-xs text-muted">{row.kind === 'evaluation' ? 'Topic quiz' : 'Term assessment'}</span>
                                                 </span>
-                                                <span
-                                                    className={cn(
-                                                        'shrink-0 text-sm font-bold',
-                                                        row.passed ? 'text-primary-dark' : 'text-muted',
-                                                    )}
-                                                >
-                                                    {row.percentage}%
+                                                <span className="flex flex-wrap items-center gap-2">
+                                                    <span
+                                                        className={cn(
+                                                            'shrink-0 text-sm font-bold',
+                                                            row.passed ? 'text-primary-dark' : 'text-muted',
+                                                        )}
+                                                    >
+                                                        {row.percentage}%
+                                                    </span>
+                                                    <Badge tone={row.passed ? 'green' : 'yellow'}>
+                                                        {row.passed ? 'Passed' : 'Below passing score'}
+                                                    </Badge>
+                                                    <span className="ml-auto text-xs font-semibold text-primary-dark">View answers</span>
+                                                    <CaretRight
+                                                        size={16}
+                                                        weight="duotone"
+                                                        aria-hidden="true"
+                                                        className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
+                                                    />
                                                 </span>
-                                                <Badge tone={row.passed ? 'green' : 'yellow'}>
-                                                    {row.passed ? 'Pass' : 'Review'}
-                                                </Badge>
-                                                <CaretRight
-                                                    size={16}
-                                                    weight="duotone"
-                                                    aria-hidden="true"
-                                                    className="shrink-0 text-muted transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-primary-dark"
-                                                />
                                             </Link>
                                         </li>
                                     ))}
