@@ -1,11 +1,12 @@
 import { ArrowsClockwise, Check, Compass, Trophy } from '@phosphor-icons/react';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import Badge from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
 import ProgressBar from '@/components/ui/ProgressBar';
 import AnswerFeedback, { type ResultAnswer } from '@/components/evaluation/AnswerFeedback';
 import StudentLayout from '@/layouts/StudentLayout';
 import { formatDate } from '@/lib/utils';
+import type { SharedProps } from '@/types';
 
 export default function Result({
     kind,
@@ -27,6 +28,7 @@ export default function Result({
     context: { term_slug?: string | null; topic_slug?: string | null; topic_title?: string | null } | null;
     answers: ResultAnswer[];
 }) {
+    const canTakeQuizzes = usePage<SharedProps>().props.auth.user?.can_take_quizzes;
     const backHref =
         kind === 'evaluation' && context?.term_slug && context.topic_slug
             ? `/learn/${context.term_slug}/${context.topic_slug}`
@@ -35,7 +37,7 @@ export default function Result({
               : '/learn';
 
     const retryHref =
-        kind === 'evaluation' && context?.term_slug && context.topic_slug
+        canTakeQuizzes && kind === 'evaluation' && context?.term_slug && context.topic_slug
             ? `${backHref}/evaluation`
             : null;
 

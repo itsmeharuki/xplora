@@ -3,6 +3,8 @@ name: Deploy to Hostinger
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +15,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  navigation-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up PHP for navigation tests
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, curl, dom, fileinfo, mbstring, pdo_sqlite, xml
+          tools: composer:v2
+          coverage: none
+      - name: Set up Node for browser tests
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install test application
+        run: |
+          cp .env.example .env
+          composer install --prefer-dist --no-interaction
+          php artisan key:generate --no-interaction
+          npm ci --no-audit --no-fund
+      - name: Check all role and public navigation
+        run: npm run test:navigation
+
   deploy:
+    needs: navigation-tests
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -142,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           domain="${HOSTINGER_DOMAIN_PATH##*/}"
-          for path in /up /; do
+          for path in /up / /login /register /forgot-password /about /contact /admin /admin/terms /admin/topics /admin/assessments /admin/students /admin/users /teacher /dashboard /learn /progress /profile; do
             url="https://$domain$path?deployment=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             passed=false
             for attempt in 1 2 3 4 5; do
