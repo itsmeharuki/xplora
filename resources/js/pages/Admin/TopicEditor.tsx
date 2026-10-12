@@ -2,6 +2,8 @@ import { CaretLeft, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/reac
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import GenerationStatus from '@/components/GenerationStatus';
+import QuestionPreview from '@/components/QuestionPreview';
+import Pagination from '@/components/ui/Pagination';
 import useContentGeneration from '@/lib/useContentGeneration';
 import type { SharedProps } from '@/types';
 import Badge from '@/components/ui/Badge';
@@ -108,15 +110,16 @@ export default function TopicEditor({
         auto_video: lesson?.video?.source !== 'manual',
     });
 
-    const evaluationForm = useForm({
-        title: evaluation.title,
-        passing_score: evaluation.passing_score,
-        status: evaluation.status,
-    });
-
     const [findingVideo, setFindingVideo] = useState(false);
     const [generatingGame, setGeneratingGame] = useState(false);
-    const [generatingEvaluation, setGeneratingEvaluation] = useState(false);
+    const [activeSection, setActiveSection] = useState('overview');
+    const [gamePage, setGamePage] = useState(1);
+    const [categoryPage, setCategoryPage] = useState(1);
+    const quizQuestions = questions.filter((question) => question.in_evaluation);
+    const gameLastPage = Math.max(1, Math.ceil((activity?.rounds.length ?? 0) / 5));
+    const currentGamePage = Math.min(gamePage, gameLastPage);
+    const categoryLastPage = Math.max(1, Math.ceil(document_categories.length / 6));
+    const currentCategoryPage = Math.min(categoryPage, categoryLastPage);
 
     const syncVideo = (page: { props: Record<string, unknown> }) => {
         const updatedLesson = page.props.lesson as typeof lesson;
@@ -137,7 +140,6 @@ export default function TopicEditor({
     const generation = useContentGeneration(`editor:${auth.user?.id}:${topic.id}`, () => {
         setFindingVideo(false);
         setGeneratingGame(false);
-        setGeneratingEvaluation(false);
         router.reload({ only: ['topic', 'document', 'document_categories', 'activity', 'questions', 'evaluation', 'lesson'], onSuccess: syncVideo });
     });
     useEffect(() => {
@@ -147,7 +149,6 @@ export default function TopicEditor({
         if (!generation.busy) {
             setFindingVideo(false);
             setGeneratingGame(false);
-            setGeneratingEvaluation(false);
         }
     }, [generation.busy]);
     const findVideo = () => {
@@ -168,42 +169,64 @@ export default function TopicEditor({
     const statusTone = (status: string) => (status === 'published' ? 'green' : status === 'archived' ? 'red' : 'gray');
 
     return (
-        <AdminLayout title={`Edit: ${topic.title}`}>
+        <AdminLayout title="Edit topic">
             {generation.busy && <GenerationStatus status={generation.status} progress={generation.progress} elapsedSeconds={generation.elapsedSeconds} label="Preparing topic content…" message={generation.message} />}
-            {generation.error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{generation.error} Use the generation buttons below to retry.</p>}
+            {generation.error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{generation.error} Retry from the relevant content section.</p>}
             <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
-                <a href="/admin/topics" className="inline-flex items-center gap-1 font-semibold text-primary-dark hover:underline">
+                <Link href="/admin/topics" className="inline-flex items-center gap-1 font-semibold text-primary-dark hover:underline">
                     <CaretLeft size={14} aria-hidden="true" /> Back to topics
-                </a>
+                </Link>
                 <Badge tone={statusTone(topic.status)}>{topic.status}</Badge>
-                <Badge tone="gray">{questions.length} questions</Badge>
+                <Badge tone="gray">{quizQuestions.length} quiz questions</Badge>
             </div>
 
-            {/* grid-cols-1 keeps the track max-content-proof below lg — an
-                implicit auto track would grow to fit the widest card. */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                {document && <Card className="lg:col-span-2">
+            <div className="mb-6 rounded-2xl border border-line bg-white p-5 sm:p-6">
+                <p className="text-xs font-semibold uppercase tracking-wider text-primary-dark">Topic workspace</p>
+                <h2 className="mt-2 text-xl font-semibold text-ink [overflow-wrap:anywhere]">{topic.title}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-muted">Review your lesson, practice game, and automatic quiz in separate sections.</p>
+                <nav aria-label="Topic sections" className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    {[['overview', 'Overview'], ['lesson', 'Lesson'], ['practice', 'Practice game'], ['assessment', 'Assessment']].map(([value, label]) => (
+                        <button key={value} type="button" aria-pressed={activeSection === value} aria-controls={`topic-${value}`} onClick={() => setActiveSection(value)} className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${activeSection === value ? 'bg-primary-dark text-white' : 'bg-canvas text-muted hover:bg-primary-light hover:text-primary-dark'}`}>{label}</button>
+                    ))}
+                </nav>
+            </div>
+            {activeSection !== 'overview' && moduleSync.busy && <p role="status" className="mb-4 rounded-xl bg-primary-light p-4 text-sm text-primary-dark">Module sync in progress: {moduleSync.state?.progress ?? 0}%. Open Overview to check progress or pause.</p>}
+            {activeSection !== 'overview' && moduleSync.error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{moduleSync.error} Open Overview to retry sync.</p>}
+            <div className="space-y-6">
+                {document && <Card id="topic-overview" hidden={activeSection !== 'overview'}>
                     <CardTitle>Document lesson</CardTitle>
-                    <p className="mt-2 break-words text-sm text-muted">{document.name}</p>
+                    <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">{document.name}</p>
+                    <details className="mt-4" open={moduleSync.busy || !!moduleSync.error || topic.status !== 'published' || !activity || evaluation.questions_count === 0}>
+                        <summary className="cursor-pointer text-sm font-semibold text-primary-dark">{topic.status === 'published' ? 'Manage module sync' : 'Prepare module content'}</summary>
                     <form className="mt-4 space-y-3 rounded-xl border border-line bg-canvas p-4" onSubmit={(event) => { event.preventDefault(); void moduleSync.start(); }} aria-label="Sync module">
                         <p className="font-semibold text-ink">Sync module</p>
-                        <p role="status" className="text-sm text-muted">{moduleSync.state?.message ?? 'Read the module and automatically prepare its assessment, games, and related video. No AI is needed.'}</p>
-                        <progress className="h-2 w-full accent-primary" aria-label="Module sync progress" value={moduleSync.state?.progress ?? 0} max={100} />
+                        <p role="status" className="text-sm text-muted">{moduleSync.state?.message ?? 'Read the module and automatically prepare its assessment, games, and related video.'}</p>
+                        {moduleSync.state && <progress className="h-2 w-full accent-primary" aria-label="Module sync progress" value={moduleSync.state.progress} max={100} />}
                         <div className="flex flex-wrap items-center gap-3">
                             <Button type="submit" loading={moduleSync.busy} disabled={upload.busy}>{moduleSync.error ? 'Retry sync' : moduleSync.state?.status === 'completed' ? 'Check sync status' : 'Sync module'}</Button>
                             {moduleSync.busy && <Button type="button" variant="secondary" onClick={moduleSync.pause}>Pause sync</Button>}
-                            <span className="text-sm tabular-nums text-muted">{moduleSync.state?.progress ?? 0}% complete</span>
+                            {moduleSync.state && <span className="text-sm tabular-nums text-muted">{moduleSync.state.progress}% complete</span>}
                         </div>
                         {moduleSync.error && <p role="alert" className="text-sm text-red-700">{moduleSync.error}</p>}
                         {moduleSync.state?.video_status === 'ready' && <p className="text-sm text-primary-dark">Related YouTube video ready.</p>}
-                        {moduleSync.state?.video_status === 'unavailable' && <p className="text-sm text-muted">The lesson and activities are ready. No suitable YouTube video was found; you can retry video search below.</p>}
+                        {moduleSync.state?.video_status === 'unavailable' && <p className="text-sm text-muted">The lesson and activities are ready. No suitable YouTube video was found; retry video search in Lesson.</p>}
                         <p className="text-xs text-muted">Keep this page open while syncing. You can pause and return later; completed steps are saved.</p>
-                        <div className="max-h-64 space-y-2 overflow-y-auto">{moduleSync.state?.categories.map((category, index) => <div key={category.id} className="flex flex-wrap justify-between gap-2 border-t border-line pt-2 text-sm"><span className="font-medium text-ink">{index + 1}. {category.title}</span><span className="text-muted">Assessment: {category.questions}/{category.required} · Game: {category.game_ready ? 'Ready' : 'Pending'}</span></div>)}</div>
+                        <details><summary className="cursor-pointer text-sm font-semibold text-primary-dark">Category sync progress</summary><div className="mt-3 max-h-64 space-y-2 overflow-y-auto">{moduleSync.state?.categories.map((category, index) => <div key={category.id} className="flex flex-wrap justify-between gap-2 border-t border-line pt-2 text-sm"><span className="font-medium text-ink">{index + 1}. {category.title}</span><span className="text-muted">Assessment: {category.questions}/{category.required} · Game: {category.game_ready ? 'Ready' : 'Pending'}</span></div>)}</div></details>
                     </form>
+                    </details>
                     {document.error && <p role="alert" className="mt-4 text-sm text-red-700">{document.error}</p>}
                     {document.status === 'ready' && <>
                         <p className="mt-3 text-sm text-muted">{document.auto_publish ? 'This module will publish automatically when every category has its lesson, assessment, and minigame ready. ' : topic.status === 'published' ? 'This module is ready for students. ' : 'This module is currently unpublished. '}Students must complete all three; the term exam is generated automatically once their entire section completes every topic.</p>
-                        {document_categories.length > 1 && <div className="mt-3 flex max-h-48 flex-wrap gap-2 overflow-y-auto" aria-label="Document categories">{document_categories.map((category, index) => <Link key={category.id} href={`/admin/topics/${category.id}/edit`} className="rounded-lg border border-line px-3 py-2 text-sm text-primary-dark" aria-current={category.id === topic.id ? 'page' : undefined}>{index + 1}. {category.title} · {category.status}</Link>)}</div>}
+                        {document_categories.length > 1 && <div className="mt-5 border-t border-line pt-5" aria-label="Document categories">
+                            <h3 className="text-sm font-semibold text-ink">Module categories</h3>
+                            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                {document_categories.slice((currentCategoryPage - 1) * 6, currentCategoryPage * 6).map((category, index) => <Link key={category.id} href={`/admin/topics/${category.id}/edit`} className={`flex min-w-0 items-start justify-between gap-3 rounded-xl border p-3 text-sm transition hover:bg-primary-light ${category.id === topic.id ? 'border-primary bg-primary-light' : 'border-line'}`} aria-current={category.id === topic.id ? 'page' : undefined}>
+                                    <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{(currentCategoryPage - 1) * 6 + index + 1}. {category.title}</span>
+                                    <Badge tone={statusTone(category.status)}>{category.status}</Badge>
+                                </Link>)}
+                            </div>
+                            <Pagination current={currentCategoryPage} last={categoryLastPage} total={document_categories.length} noun="categories" onPage={setCategoryPage} />
+                        </div>}
                         {errors.status && <p role="alert" className="mt-3 text-sm text-red-700">{errors.status}</p>}
                         <div className="mt-4 flex flex-wrap items-center gap-3">
                             {!document.auto_publish && <Button type="button" onClick={() => router.patch(`/admin/topics/${topic.id}/status`, { status: topic.status === 'published' ? 'draft' : 'published' }, { preserveScroll: true })}>
@@ -211,11 +234,8 @@ export default function TopicEditor({
                             </Button>}
                             <Badge tone="gray">{topic.estimated_minutes} minute lesson</Badge>
                         </div>
-                        <div className="mt-5 max-h-96 overflow-y-auto rounded-xl border border-line bg-canvas p-4">
-                            {lesson?.sections.map((section) => <p key={section.id} className="whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{section.body}</p>)}
-                        </div>
                     </>}
-                    {(document_categories.length === 0 || document_categories[0].id === topic.id) && <form className="mt-5 space-y-3" onSubmit={async (event) => {
+                    {(document_categories.length === 0 || document_categories[0].id === topic.id) && <details className="mt-5 border-t border-line pt-4"><summary className="cursor-pointer text-sm font-semibold text-primary-dark">Replace module document</summary><form className="mt-5 space-y-3" onSubmit={async (event) => {
                         event.preventDefault();
                         if (!documentForm.data.document || documentForm.processing || upload.busy) return;
                         const id = await upload.upload(documentForm.data.document);
@@ -228,9 +248,9 @@ export default function TopicEditor({
                         {upload.progress !== null && <p role="status" className="text-sm text-muted">Uploading: {upload.progress}%</p>}
                         {upload.busy && <Button type="button" variant="secondary" onClick={upload.cancel}>Cancel upload</Button>}
                         <Button type="submit" loading={documentForm.processing || upload.busy} disabled={!documentForm.data.document || moduleSync.busy || generation.busy}>Upload replacement</Button>
-                    </form>}
+                    </form></details>}
                 </Card>}
-                {!document && <><Card>
+                {!document && <><Card id="topic-overview" hidden={activeSection !== 'overview'}>
                     <CardTitle>Topic details</CardTitle>
                     <form
                         onSubmit={(event) => {
@@ -305,7 +325,7 @@ export default function TopicEditor({
                     </form>
                 </Card>
 
-                <Card>
+                <Card id="topic-lesson" hidden={activeSection !== 'lesson'}>
                     <CardTitle>Lesson content</CardTitle>
                     <form
                         onSubmit={(event) => {
@@ -480,8 +500,22 @@ export default function TopicEditor({
                     </form>
                 </Card>
                 </>}
-                <Card>
-                    <div className="flex items-start justify-between gap-3">
+                {document && <Card id="topic-lesson" hidden={activeSection !== 'lesson'}>
+                    <CardTitle>Lesson preview</CardTitle>
+                    <p className="mt-2 text-sm text-muted">Content extracted from your module. Expand a section to review it.</p>
+                    {lesson?.introduction && <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink [overflow-wrap:anywhere]">{lesson.introduction}</p>}
+                    <div className="mt-5 space-y-3">
+                        {lesson?.sections.map((section, index) => <details key={section.id} className="rounded-xl border border-line p-4" open={lesson.sections.length === 1}>
+                            <summary className="cursor-pointer text-sm font-semibold text-ink [overflow-wrap:anywhere]">{section.title || `Section ${index + 1}`}</summary>
+                            <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-ink [overflow-wrap:anywhere]">{section.body}</p>
+                        </details>)}
+                        {!lesson?.sections.length && <p className="rounded-xl bg-canvas p-4 text-sm text-muted">Your lesson will appear here after the module is synced.</p>}
+                    </div>
+                    {lesson?.video && <a href={lesson.video.url} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-primary-dark hover:underline"><VideoCamera size={18} /> Watch related lesson video</a>}
+                    {!lesson?.video && <Button className="mt-5" variant="secondary" loading={findingVideo} disabled={generation.busy || moduleSync.busy} onClick={findVideo}><VideoCamera size={18} /> Find related video</Button>}
+                </Card>}
+                <Card id="topic-practice" hidden={activeSection !== 'practice'}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-start gap-2">
                             <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-[#8a6d00]">
                                 <Sparkle size={18} weight="duotone" />
@@ -489,18 +523,18 @@ export default function TopicEditor({
                             <div>
                                 <CardTitle>Practice game</CardTitle>
                                 <p className="mt-1 text-sm text-muted">
-                                    AI creates a varied, extended challenge from the current topic and lesson. No questions required.
+                                    Practice rounds prepared from this topic. Review the prompts and expand answers when needed.
                                 </p>
                             </div>
                         </div>
-                        <Button
+                        {!document && <Button
                             variant="secondary"
                             loading={generatingGame}
-                            disabled={generation.busy || lessonForm.processing || topicForm.processing || evaluationForm.processing}
+                            disabled={generation.busy || lessonForm.processing || topicForm.processing}
                             onClick={generateGame}
                         >
                             <MagicWand size={16} weight="duotone" /> {generatingGame ? 'Generating…' : activity ? 'Regenerate' : 'Generate'}
-                        </Button>
+                        </Button>}
                     </div>
 
                     {activity ? (
@@ -509,73 +543,42 @@ export default function TopicEditor({
                                 <Badge tone="green">{activity.rounds.length} rounds</Badge>
                                 <Badge tone="gray">{activity.generator === 'ai' ? 'AI generated' : 'Auto generated'}</Badge>
                             </div>
-                            <ol className="mt-4 space-y-2 border-t border-line pt-4">
-                                {activity.rounds.map((round, index) => (
-                                    <li key={index} className="flex items-start justify-between gap-3 text-sm">
-                                        <span className="text-ink">{round.prompt}</span>
-                                        <span className="shrink-0 font-bold text-primary-dark">{String(round.answer)}</span>
+                            <ol start={(currentGamePage - 1) * 5 + 1} className="mt-5 space-y-3" aria-label="Practice rounds">
+                                {activity.rounds.slice((currentGamePage - 1) * 5, currentGamePage * 5).map((round, index) => (
+                                    <li key={`${activity.id}-${currentGamePage}-${index}`} className="rounded-xl border border-line p-4 text-sm">
+                                        <p className="mb-2 text-xs font-semibold text-muted">Round {(currentGamePage - 1) * 5 + index + 1} · {round.type.replaceAll('_', ' ')}</p>
+                                        <p className="font-semibold leading-relaxed text-ink [overflow-wrap:anywhere]">{round.prompt}</p>
+                                        <details className="mt-3"><summary className="w-fit cursor-pointer font-semibold text-primary-dark">View answer</summary><p className="mt-2 rounded-lg bg-primary-light p-3 text-primary-dark [overflow-wrap:anywhere]">{String(round.answer)}</p></details>
                                     </li>
                                 ))}
                             </ol>
+                            <Pagination current={currentGamePage} last={gameLastPage} total={activity.rounds.length} noun="rounds" onPage={setGamePage} />
                         </>
                     ) : (
                         <p className="mt-4 rounded-2xl bg-canvas px-4 py-3 text-sm text-muted">
-                            No game yet. Enter a topic title and generate an AI challenge. Lesson content is optional.
+                            {document ? 'Practice rounds will appear after module sync finishes.' : 'No game yet. Save your topic and lesson, then generate a practice game.'}
                         </p>
                     )}
                 </Card>
 
-                <Card>
-                    <CardTitle>Automatic topic assessment</CardTitle>
-                    <p className="mt-2 text-sm text-muted">
-                        Saving the topic or lesson automatically creates varied assessment questions. No manual questions needed.
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2" aria-live="polite">
-                        <Badge tone="green">{evaluation.questions_count} questions</Badge>
-                        {evaluation.generator === 'ai' && <Badge tone="gray">AI generated</Badge>}
-                        {!evaluation.is_current && <Badge tone="red">Save or regenerate to update questions</Badge>}
+                <Card id="topic-assessment" hidden={activeSection !== 'assessment'}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <CardTitle>Topic assessment</CardTitle>
+                            <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">{evaluation.title}</p>
+                        </div>
+                        <Badge tone={statusTone(evaluation.status)}>{evaluation.status}</Badge>
                     </div>
-                    <div className="mt-4 space-y-4">
-                        <Button
-                            variant="secondary"
-                            loading={generatingEvaluation}
-                            disabled={generation.busy || evaluationForm.processing || topicForm.processing || lessonForm.processing}
-                            onClick={() => {
-                                setGeneratingEvaluation(true);
-                                void generation.run(`/generation/topics/${topic.id}/evaluation`);
-                            }}
-                        >
-                            <MagicWand size={16} weight="duotone" /> {generatingEvaluation ? 'Generating questions…' : 'Regenerate questions'}
-                        </Button>
-                        <p className="text-xs text-muted">Regenerate uses the saved topic and lesson. Save your content changes first.</p>
+                    <p className="mt-3 text-sm leading-relaxed text-muted">{document ? 'Quiz questions are prepared automatically during module sync.' : 'Saving the topic or lesson automatically prepares this quiz.'} Review five questions at a time; answers and explanations stay collapsed until you open them.</p>
+                    <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-canvas p-4 sm:grid-cols-3">
+                        <div><dt className="text-xs text-muted">Questions</dt><dd className="mt-1 font-semibold text-ink">{evaluation.questions_count}</dd></div>
+                        <div><dt className="text-xs text-muted">Passing score</dt><dd className="mt-1 font-semibold text-ink">{evaluation.passing_score}%</dd></div>
+                        <div><dt className="text-xs text-muted">Preparation</dt><dd className="mt-1 font-semibold text-primary-dark">Automatic</dd></div>
+                    </dl>
+                    {!evaluation.is_current && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{document ? 'Sync the module from Overview to update this assessment.' : 'Save your topic or lesson to update this assessment.'}</p>}
+                    <div className="mt-6">
+                        <QuestionPreview key={evaluation.id} questions={quizQuestions.map((question) => ({ ...question, answer: question.choices.find((choice) => choice.is_correct)?.label ?? question.correct_answer }))} />
                     </div>
-                </Card>
-
-                <Card>
-                    <CardTitle>Generated topic quiz preview</CardTitle>
-                    <p className="mt-2 text-sm text-muted">Questions and answers are generated automatically. Save topic changes or regenerate to refresh this quiz.</p>
-                    <ul className="mt-4 divide-y divide-line">
-                        {questions.length === 0 && (
-                            <li className="py-4 text-sm text-muted">No questions yet for this topic.</li>
-                        )}
-                        {questions.filter((question) => question.in_evaluation).map((question) => (
-                            <li key={question.id} className="py-3">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-semibold text-ink">{question.prompt}</p>
-                                        <p className="mt-0.5 text-xs text-muted">
-                                            {question.type.replace('_', ' ')} · {question.points} pt
-                                            {question.points === 1 ? '' : 's'} · {question.status}
-                                            {question.choices.length > 0 &&
-                                                ` · correct: ${question.choices.find((choice) => choice.is_correct)?.label ?? '—'}`}
-                                            {!question.choices.length && question.correct_answer && ` · correct: ${question.correct_answer}`}
-                                        </p>
-                                    </div>
-
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
                 </Card>
             </div>
         </AdminLayout>
