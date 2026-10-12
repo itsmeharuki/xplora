@@ -109,7 +109,7 @@ export default function AppShell({
                         const Icon = item.icon;
 
                         return (
-                            <Link
+                            <a
                                 key={item.href}
                                 href={item.href}
                                 aria-current={active ? 'page' : undefined}
@@ -117,14 +117,14 @@ export default function AppShell({
                             >
                                 <Icon aria-hidden="true" size={22} weight={active ? 'fill' : 'duotone'} className="nav-sticker" />
                                 <span className="min-w-0">{item.label}</span>
-                            </Link>
+                            </a>
                         );
                     })}
                 </nav>
 
                 <div className="space-y-3 border-t border-line p-3">
                     <div className="flex items-center gap-3 rounded-2xl bg-canvas p-3">
-                        <Link
+                        <a
                             href="/profile"
                             className="flex min-w-0 flex-1 items-center gap-3 text-left"
                         >
@@ -141,7 +141,7 @@ export default function AppShell({
                                     @{user?.username}
                                 </span>
                             </span>
-                        </Link>
+                        </a>
                         <Link
                             href="/logout"
                             method="post"
@@ -207,7 +207,7 @@ export default function AppShell({
 
                                 return (
                                     <li key={item.href}>
-                                        <Link
+                                        <a
                                             href={item.href}
                                             onClick={() => setMenuOpen(false)}
                                             aria-current={active ? 'page' : undefined}
@@ -225,7 +225,7 @@ export default function AppShell({
                                                 className="nav-sticker shrink-0"
                                             />
                                             <span className="min-w-0">{item.label}</span>
-                                        </Link>
+                                        </a>
                                     </li>
                                 );
                             })}
@@ -266,7 +266,7 @@ export default function AppShell({
 
                             return (
                                 <li key={item.href} className="flex-1">
-                                    <Link
+                                    <a
                                         href={item.href}
                                         aria-current={active ? 'page' : undefined}
                                         className={cn(
@@ -283,7 +283,7 @@ export default function AppShell({
                                         <span className="w-full truncate text-center leading-tight">
                                             {item.label}
                                         </span>
-                                    </Link>
+                                    </a>
                                 </li>
                             );
                         })}
