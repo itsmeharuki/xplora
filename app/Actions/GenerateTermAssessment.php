@@ -104,7 +104,7 @@ class GenerateTermAssessment
             ] : null,
         ])->all();
 
-        return hash('sha256', json_encode([$content, self::questionLimit(), 'final-exam-v1'], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$content, self::questionLimit(), (bool) config('xplora.documents.use_ai'), 'final-exam-v2-quality'], JSON_THROW_ON_ERROR));
     }
 
     public static function questionLimit(): int

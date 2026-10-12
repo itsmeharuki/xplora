@@ -7,6 +7,7 @@ use App\Enums\ContentStatus;
 use App\Models\Topic;
 use App\Models\User;
 use App\Services\Documents\DocumentCategorizer;
+use App\Services\Documents\DocumentTextCleaner;
 use App\Services\Documents\DocumentTextExtractor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -38,7 +39,7 @@ class ImportTopicDocument implements ShouldQueue
     /**
      * Execute the job.
      */
-    public function handle(DocumentTextExtractor $extractor, StartContentGeneration $generation, ?DocumentCategorizer $categorizer = null, bool $queueGeneration = true): void
+    public function handle(DocumentTextExtractor $extractor, StartContentGeneration $generation, ?DocumentCategorizer $categorizer = null, bool $queueGeneration = true, ?DocumentTextCleaner $cleaner = null): void
     {
         $topic = Topic::findOrFail($this->topicId);
         if (($topic->document['path'] ?? null) !== $this->path || ($topic->document['status'] ?? null) === 'ready') {
@@ -50,6 +51,7 @@ class ImportTopicDocument implements ShouldQueue
         }
         $topic->update(['document' => [...$topic->document, 'status' => 'processing', 'error' => null]]);
         $categorizer ??= app(DocumentCategorizer::class);
+        $cleaner ??= app(DocumentTextCleaner::class);
         $singleModule = ! config('xplora.documents.use_ai');
         $prepared = tmpfile();
         if ($prepared === false) {
@@ -66,7 +68,7 @@ class ImportTopicDocument implements ShouldQueue
                 }
             }
             rewind($prepared);
-            DB::transaction(function () use ($prepared, $singleModule): void {
+            DB::transaction(function () use ($prepared, $singleModule, $cleaner): void {
                 $topic = Topic::whereKey($this->topicId)->lockForUpdate()->firstOrFail();
                 if (($topic->document['path'] ?? null) !== $this->path) {
                     return;
@@ -97,14 +99,18 @@ class ImportTopicDocument implements ShouldQueue
                         $lesson->sections()->delete();
                         $sectionOrder = 0;
                     }
-                    foreach (mb_str_split($category['body'], 5000) as $index => $body) {
+                    foreach ($cleaner->split($category['body'], 5000) as $body) {
                         $lesson->sections()->create(['title' => $sectionOrder === 0 ? $category['title'] : null, 'body' => $body, 'order' => $sectionOrder++]);
                     }
                     $categoryIndex++;
                 }
             });
         } catch (Throwable $exception) {
-            $this->fail($exception);
+            if ($this->job !== null) {
+                $this->fail($exception);
+            } else {
+                $this->failed($exception);
+            }
 
             return;
         } finally {

@@ -13,6 +13,8 @@ use ZipArchive;
 
 class DocumentTextExtractor
 {
+    public function __construct(private readonly DocumentTextCleaner $cleaner) {}
+
     /** @return list<string> */
     public static function extensions(): array
     {
@@ -30,11 +32,12 @@ class DocumentTextExtractor
         if (! is_string($text) || ! mb_check_encoding($text, 'UTF-8')) {
             throw new RuntimeException('The document must contain readable UTF-8 text. Save it as a new PDF, DOCX, or UTF-8 text file and upload again.');
         }
-        $text = str_replace(["\r\n", "\r", "\0"], ["\n", "\n", ''], $text);
+        $text = $this->cleaner->clean($text);
         $text = trim(preg_replace('/[\t ]+\n/u', "\n", $text) ?? $text);
         if (mb_strlen($text) < 20) {
             throw new RuntimeException('No readable lesson text was found. Scanned or image-only PDFs need to be converted to searchable text before uploading.');
         }
+        $this->assertReadable($text);
 
         return $text;
     }
@@ -43,7 +46,7 @@ class DocumentTextExtractor
     public function chunks(string $path, string $extension): Generator
     {
         if ($extension === 'pdf') {
-            foreach (mb_str_split($this->extract($path, $extension), (int) config('xplora.documents.category_characters')) as $chunk) {
+            foreach ($this->cleaner->split($this->extract($path, $extension), (int) config('xplora.documents.category_characters')) as $chunk) {
                 yield $chunk;
             }
 
@@ -52,26 +55,47 @@ class DocumentTextExtractor
         $source = in_array($extension, ['docx', 'docs'], true) ? $this->wordParagraphs($path) : $this->textBlocks($path);
         $buffer = '';
         $characters = 0;
+        $readable = false;
         $limit = (int) config('xplora.documents.category_characters');
         foreach ($source as $block) {
             $buffer .= $block;
             while (mb_strlen($buffer) > $limit) {
-                $part = mb_substr($buffer, 0, $limit);
-                $boundary = mb_strrpos($part, "\n\n");
-                $length = $boundary !== false && $boundary > $limit / 2 ? $boundary + 2 : $limit;
-                $chunk = mb_substr($buffer, 0, $length);
+                $length = $this->cleaner->boundary($buffer, $limit);
+                $chunk = $this->cleaner->clean(mb_substr($buffer, 0, $length));
+                $this->assertReadable($chunk);
+                $readable = true;
                 $characters += mb_strlen($chunk);
                 yield $chunk;
                 $buffer = mb_substr($buffer, $length);
             }
         }
-        $buffer = rtrim($buffer);
+        $buffer = rtrim($this->cleaner->clean($buffer));
         if ($characters + mb_strlen($buffer) < 20) {
             throw new RuntimeException('No readable lesson text was found. Scanned or image-only PDFs need to be converted to searchable text before uploading.');
         }
         if ($buffer !== '') {
+            if ($this->cleaner->hasEncodingArtifacts($buffer) || (! $readable && ! $this->cleaner->readable($buffer) && ! $this->hasMath($buffer))) {
+                $this->unreadable();
+            }
             yield $buffer;
         }
+    }
+
+    private function assertReadable(string $text): void
+    {
+        if ($this->cleaner->hasEncodingArtifacts($text) || (! $this->cleaner->readable($text) && ! $this->hasMath($text))) {
+            $this->unreadable();
+        }
+    }
+
+    private function hasMath(string $text): bool
+    {
+        return preg_match('/(?:\d\s*[+*×÷\/−-]\s*\d|[a-z]\s*[+−-]\s*\d\s*=)/u', $text) === 1;
+    }
+
+    private function unreadable(): never
+    {
+        throw new RuntimeException('The module text contains unreadable or corrupted characters. Export a searchable PDF or DOCX with embedded fonts, or run OCR on scanned pages, then upload the corrected document. No assessment was generated from this text.');
     }
 
     /** @return Generator<int, string> */
@@ -94,7 +118,7 @@ class DocumentTextExtractor
                 if (! mb_check_encoding($block, 'UTF-8')) {
                     throw new RuntimeException('The document must contain readable UTF-8 text.');
                 }
-                $block = str_replace(["\r\n", "\r", "\0"], ["\n", "\n", ''], $block);
+                $block = str_replace(["\r\n", "\r"], ["\n", "\n"], $block);
                 if ($first && str_starts_with($block, "\xEF\xBB\xBF")) {
                     $block = substr($block, 3);
                 }

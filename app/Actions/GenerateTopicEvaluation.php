@@ -6,6 +6,7 @@ use App\Enums\ContentStatus;
 use App\Models\Evaluation;
 use App\Models\Topic;
 use App\Services\Ai\TopicQuestionGenerator;
+use App\Services\Documents\SourceQuestionGenerator;
 use Illuminate\Support\Facades\DB;
 
 class GenerateTopicEvaluation
@@ -71,7 +72,7 @@ class GenerateTopicEvaluation
     {
         return hash('sha256', json_encode([
             TopicQuestionGenerator::content($topic, includeDraftLesson: ! $topic->isPublished()), self::questionLimit(),
-            $topic->document !== null && ! config('xplora.documents.use_ai') ? 'source-v1' : 'ai-v1',
+            $topic->document !== null && ! config('xplora.documents.use_ai') ? SourceQuestionGenerator::VERSION : 'ai-v2-quality',
         ], JSON_THROW_ON_ERROR));
     }
 

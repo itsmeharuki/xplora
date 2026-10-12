@@ -156,6 +156,9 @@ export default function TopicEditor({
     }, [activeSection]);
     const [gamePage, setGamePage] = useState(1);
     const [categoryPage, setCategoryPage] = useState(1);
+    const [lessonPage, setLessonPage] = useState(1);
+    const lessonLastPage = Math.max(1, Math.ceil((lesson?.sections.length ?? 0) / 3));
+    const currentLessonPage = Math.min(lessonPage, lessonLastPage);
     const quizQuestions = questions.filter((question) => question.in_evaluation);
     const gameLastPage = Math.max(1, Math.ceil((activity?.rounds.length ?? 0) / 5));
     const currentGamePage = Math.min(gamePage, gameLastPage);
@@ -544,15 +547,16 @@ export default function TopicEditor({
                 </>}
                 {document && <Card id="topic-lesson" hidden={activeSection !== 'lesson'}>
                     <CardTitle>Lesson preview</CardTitle>
-                    <p className="mt-2 text-sm text-muted">Content extracted from your module. Expand a section to review it.</p>
+                    <p className="mt-2 text-sm text-muted">Review three sections at a time. Expand a section, then use Read more to see its full text.</p>
                     {lesson?.introduction && <ExpandableText className="mt-4" text={lesson.introduction} label="lesson introduction" textClassName="text-ink" />}
                     <div className="mt-5 space-y-3">
-                        {lesson?.sections.map((section, index) => <details key={section.id} className="rounded-xl border border-line p-4" open={lesson.sections.length === 1}>
-                            <summary className="cursor-pointer text-sm font-semibold text-ink [overflow-wrap:anywhere]">{section.title || `Section ${index + 1}`}</summary>
-                            <ExpandableText className="mt-4" text={section.body} label={section.title || `section ${index + 1}`} textClassName="leading-7 text-ink" />
+                        {lesson?.sections.slice((currentLessonPage - 1) * 3, currentLessonPage * 3).map((section, index) => <details key={section.id} className="rounded-xl border border-line p-4" open={lesson.sections.length === 1}>
+                            <summary className="cursor-pointer text-sm font-semibold text-ink [overflow-wrap:anywhere]">{section.title || `Section ${(currentLessonPage - 1) * 3 + index + 1}`}</summary>
+                            <ExpandableText className="mt-4" text={section.body} label={section.title || `section ${(currentLessonPage - 1) * 3 + index + 1}`} textClassName="leading-7 text-ink" />
                         </details>)}
                         {!lesson?.sections.length && <p className="rounded-xl bg-canvas p-4 text-sm text-muted">Your lesson will appear here after the module is synced.</p>}
                     </div>
+                    {!!lesson?.sections.length && <Pagination current={currentLessonPage} last={lessonLastPage} total={lesson.sections.length} noun="sections" onPage={setLessonPage} />}
                     {lesson?.video && <a href={lesson.video.url} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-primary-dark hover:underline"><VideoCamera size={18} /> Watch related lesson video</a>}
                     {!lesson?.video && <Button className="mt-5" variant="secondary" loading={findingVideo} disabled={generation.busy || moduleSync.busy} onClick={findVideo}><VideoCamera size={18} /> Find related video</Button>}
                 </Card>}

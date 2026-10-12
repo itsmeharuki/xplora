@@ -23,7 +23,7 @@ const editor = () => ({ component: 'Admin/TopicEditor', url: '/admin/topics/1/ed
     topic: { id: 1, title: 'Algebra and linear equations', slug: 'algebra', short_description: null, learning_objective: null, estimated_minutes: 10, order: 1, status: 'published', term_id: 1 },
     terms: [{ id: 1, name: 'Term 1' }],
     lesson: { id: 1, title: 'Algebra', introduction: 'An introduction to algebra. '.repeat(30), status: 'published', video: null,
-        sections: [{ id: 1, title: 'Understanding variables', body: 'A long lesson with an unbroken expression: ' + 'x'.repeat(240) + '\nUse variables to represent unknown values.\n'.repeat(20) }, { id: 2, title: 'Solving equations', body: 'Solve each equation step by step.' }] },
+        sections: [{ id: 1, title: 'Understanding variables', body: 'A long lesson with an unbroken expression: ' + 'x'.repeat(240) + '\nUse variables to represent unknown values.\n'.repeat(20) }, { id: 2, title: 'Solving equations', body: 'Solve each equation step by step.' }, ...Array.from({ length: 5 }, (_, index) => ({ id: index + 3, title: `Module section ${index + 3}`, body: 'Use the worked example to review algebraic expressions.' }))] },
     activity: empty ? null : { id: 1, title: 'Algebra practice', type: 'mixed', generator: 'source', generated_at: null,
         rounds: Array.from({ length: 12 }, (_, index) => ({ type: 'multiple_choice', prompt: `Practice ${index + 1}: Simplify this expression.` + (index === 0 ? ' Explain how each step preserves the equality.'.repeat(20) : ''), options: ['a', 'b'], answer: 'a' })) },
     questions: empty ? [{ ...questions[0], in_evaluation: false }] : questions,
@@ -116,6 +116,10 @@ try {
         await page.$eval('#topic-lesson summary', (summary) => summary.scrollIntoView({ block: 'center' }));
         await page.locator('#topic-lesson summary').click();
         await checkReadMore('#topic-lesson', 'Understanding variables');
+        assert.equal(await page.$$eval('#topic-lesson > div > details', (sections) => sections.length), 3);
+        await page.locator('#topic-lesson nav[aria-label="Pagination"] button:last-child').click();
+        assert.match(await page.$eval('#topic-lesson', (panel) => panel.innerText), /Module section 4/);
+        await page.locator('#topic-lesson nav[aria-label="Pagination"] button:first-child').click();
         await overflowCheck();
         await clickSection('practice');
         await checkReadMore('#topic-practice', 'practice prompt');
