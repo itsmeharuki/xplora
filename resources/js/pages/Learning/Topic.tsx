@@ -1,3 +1,4 @@
+import useContentGeneration from '@/lib/useContentGeneration';
 import { CaretLeft, CaretRight, Check, Circle, Trophy } from '@phosphor-icons/react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -85,13 +86,17 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
     const [stage, setStage] = useState<Stage>(initialStage);
     const [localProgress, setLocalProgress] = useState<TopicProgressState>(progress);
     const [gameCompleted, setGameCompleted] = useState(progress.activity_completed);
-    const [generating, setGenerating] = useState<'activity' | 'evaluation' | null>(null);
+    const [generationKind, setGenerationKind] = useState<'activity' | 'evaluation' | null>(null);
+    const generationKindRef = useRef(generationKind);
+    generationKindRef.current = generationKind;
+    const generation = useContentGeneration(`student:${usePage<SharedProps>().props.auth.user?.id}:${topic.id}`, () => {
+        if (generationKindRef.current === 'evaluation') router.visit(`${baseUrl}/evaluation`);
+        else router.reload({ only: ['activity', 'evaluation', 'progress'] });
+    });
+    const generating = generation.busy ? (generationKind ?? 'activity') : null;
     const prepare = (kind: 'activity' | 'evaluation') => {
-        router.post(`${baseUrl}/${kind}/generate`, {}, {
-            preserveScroll: true,
-            onStart: () => setGenerating(kind),
-            onFinish: () => setGenerating(null),
-        });
+        setGenerationKind(kind);
+        void generation.run(`/generation/topics/${topic.id}/${kind}`);
     };
 
     const sections = lesson?.sections ?? [];
@@ -612,7 +617,8 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                             </ul>
                         </Card>
 
-                        {generating && <GenerationStatus label={generating === 'activity' ? 'Building your practice games…' : 'Preparing your topic quiz…'} />}
+                        {generation.error && <p role="alert" className="my-3 text-sm text-red-700">{generation.error}</p>}
+                        {generating && <GenerationStatus message={generation.message} label={generating === 'activity' ? 'Building your practice games…' : 'Preparing your topic quiz…'} />}
                         {!activity && canTake && <Card>
                             <CardTitle>Practice games</CardTitle>
                             <p className="my-3 text-sm text-muted">Build a varied challenge for {topic.title}. No saved questions needed.</p>

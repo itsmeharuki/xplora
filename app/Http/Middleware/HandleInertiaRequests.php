@@ -47,6 +47,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
+                'generation_id' => $request->session()->get('generation_id'),
             ],
             'appName' => config('app.name'),
         ];

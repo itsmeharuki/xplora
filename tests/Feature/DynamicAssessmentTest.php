@@ -47,6 +47,27 @@ class DynamicAssessmentTest extends TestCase
         ])->assertRedirect();
     }
 
+    public function test_retry_keeps_validated_topic_work_without_publishing_a_partial_exam(): void
+    {
+        $this->configureAi();
+        $term = $this->makeTerm();
+        $this->makeTopic($term, ['title' => 'Linear equations']);
+        $this->makeTopic($term, ['title' => 'Quadratic equations']);
+        Http::fake(['ai.example.test/v1/chat/completions' => Http::sequence()
+            ->push($this->aiQuestions([['type' => 'numeric', 'prompt' => 'Solve 2x + 4 = 10.', 'answer' => '3', 'explanation' => 'Subtract four, then divide by two.']]))
+            ->push([], 503)
+            ->push($this->aiQuestions([['type' => 'numeric', 'prompt' => 'Find the positive root of x squared = 9.', 'answer' => '3', 'explanation' => 'Take the positive square root.']]))]);
+
+        $this->assertNull(app(GenerateTermAssessment::class)->handle($term));
+        $this->assertDatabaseCount('assessments', 0);
+        $this->assertDatabaseCount('questions', 0);
+
+        $assessment = app(GenerateTermAssessment::class)->handle($term);
+
+        $this->assertSame(4, $assessment?->questions()->count());
+        Http::assertSentCount(3);
+    }
+
     public function test_saving_a_lesson_automatically_generates_questions_from_its_actual_content(): void
     {
         $this->configureAi();

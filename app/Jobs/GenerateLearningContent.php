@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Actions\DiscoverLessonVideo;
+use App\Actions\GenerateTermAssessment;
+use App\Actions\GenerateTopicActivity;
+use App\Actions\GenerateTopicEvaluation;
+use App\Actions\StartContentGeneration;
+use App\Models\Evaluation;
+use App\Models\Term;
+use App\Models\Topic;
+use App\Models\User;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
+use Throwable;
+
+class GenerateLearningContent implements ShouldQueue
+{
+    use Queueable;
+
+    public int $timeout = 600;
+
+    public int $tries = 120;
+
+    public int $maxExceptions = 1;
+
+    public bool $failOnTimeout = true;
+
+    /** @param array<string, mixed> $context */
+    public function __construct(
+        public string $generationId,
+        public int $userId,
+        public string $kind,
+        public int $resourceId,
+        public array $context = [],
+    ) {}
+
+    /** @return list<WithoutOverlapping> */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping(($this->kind === 'exam' ? 'term:' : 'topic:').$this->resourceId))
+            ->shared()->releaseAfter(5)->expireAfter(660)];
+    }
+
+    public function handle(GenerateTopicActivity $activity, GenerateTopicEvaluation $evaluation, DiscoverLessonVideo $video, GenerateTermAssessment $exam): void
+    {
+        $this->state('running', 'Generating and checking topic-related content.');
+        $user = User::findOrFail($this->userId);
+        abort_unless($user->isApproved(), 403);
+        if ($this->kind === 'exam') {
+            $term = Term::findOrFail($this->resourceId);
+            Gate::forUser($user)->authorize('view', $term);
+            if ($this->context['preview'] ?? false) {
+                Gate::forUser($user)->authorize('manage-content');
+            } elseif (! $user->canTakeQuizzes() || ! $term->sectionCompletion($user)['ready']) {
+                $this->state('failed', 'Your section must complete all published topics before the exam is available.');
+
+                return;
+            }
+            $result = $exam->handle($term);
+        } else {
+            $topic = Topic::findOrFail($this->resourceId);
+            Gate::forUser($user)->authorize('view', $topic);
+            if (in_array($this->kind, ['lesson', 'topic', 'video'], true) || ($this->context['force'] ?? false)) {
+                Gate::forUser($user)->authorize('manage-content');
+            } else {
+                abort_unless($user->canTakeQuizzes(), 403);
+            }
+            $result = match ($this->kind) {
+                'activity' => $activity->handle($topic, force: (bool) ($this->context['force'] ?? false), context: $this->context['content'] ?? []),
+                'evaluation', 'topic' => $evaluation->handle($topic, force: (bool) ($this->context['force'] ?? false)),
+                'video' => $video->handle($topic->lesson ?? $topic->lesson()->make(['title' => $topic->title, 'status' => $topic->status, 'order' => 0])),
+                'lesson' => $this->prepareLesson($topic, $activity, $evaluation, $video),
+                default => null,
+            };
+            if ($this->context['prepare_exam'] ?? false) {
+                app(StartContentGeneration::class)->handle($user, 'exam', $topic->term_id, ['preview' => true]);
+            }
+        }
+        if ($result === null) {
+            $message = match ($this->kind) {
+                'activity' => $activity->failureMessage(),
+                'video' => 'No video passed the math and topic relevance checks. You can retry or choose a video manually.',
+                default => $evaluation->failureMessage(),
+            };
+            $this->state('failed', $message ?? 'Generation could not finish. Previous content is preserved. Please retry.');
+
+            return;
+        }
+        $this->state('completed', 'Your content is ready.');
+    }
+
+    private function prepareLesson(Topic $topic, GenerateTopicActivity $activity, GenerateTopicEvaluation $evaluation, DiscoverLessonVideo $video): ?Evaluation
+    {
+        if (($this->context['auto_video'] ?? false) && $topic->lesson !== null) {
+            $video->handle($topic->lesson);
+        }
+        $activity->handle($topic);
+
+        return $evaluation->handle($topic);
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $this->state('failed', 'Generation stopped before it finished. Previous content is preserved. Please retry.');
+    }
+
+    private function state(string $status, string $message): void
+    {
+        Cache::put('generation:'.$this->generationId, [
+            'user_id' => $this->userId, 'status' => $status, 'message' => $message,
+        ], now()->addHour());
+    }
+}

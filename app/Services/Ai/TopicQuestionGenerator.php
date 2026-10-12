@@ -20,7 +20,7 @@ class TopicQuestionGenerator
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function generate(Topic $topic, int $limit, bool $includeDraftLesson = false, bool $finalExam = false): array
+    public function generate(Topic $topic, int $limit, bool $includeDraftLesson = false, bool $finalExam = false, ?float $deadline = null): array
     {
         if (! $this->ai->configured()) {
             return [];
@@ -51,7 +51,19 @@ class TopicQuestionGenerator
         if ($previous !== []) {
             $reference .= "\nUse different questions from these previous prompts: ".json_encode($previous);
         }
-        $payload = $this->ai->json($system, $reference, max(4000, $limit * 350));
+        $payload = $this->ai->json($system, $reference, max(4000, $limit * 350),
+            fn (array $payload): bool => $this->validateQuestions($payload, $limit, $finalExam, $previousKeys) !== [], deadline: $deadline);
+
+        return $this->validateQuestions($payload ?? [], $limit, $finalExam, $previousKeys);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  list<string>  $previousKeys
+     * @return list<array<string, mixed>>
+     */
+    private function validateQuestions(array $payload, int $limit, bool $finalExam, array $previousKeys): array
+    {
         $raw = $payload['questions'] ?? null;
         if (! is_array($raw) || ! array_is_list($raw) || count($raw) !== $limit) {
             return [];

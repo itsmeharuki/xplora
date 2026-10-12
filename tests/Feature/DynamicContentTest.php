@@ -214,7 +214,7 @@ class DynamicContentTest extends TestCase
         Http::fake(['www.youtube.com/*' => Http::response($this->youtubeHtml(), 200)]);
 
         $term = $this->makeTerm();
-        $topic = $this->makeTopic($term, ['status' => 'draft']);
+        $topic = $this->makeTopic($term, ['title' => 'Linear equations', 'status' => 'draft']);
         $admin = $this->makeContentAdmin();
         $this->actingAs($admin);
 
@@ -372,6 +372,7 @@ class DynamicContentTest extends TestCase
     {
         config([
             'xplora.ai.enabled' => true,
+            'xplora.ai.max_attempts' => 1,
             'xplora.ai.api_key' => 'test-key',
             'xplora.ai.base_url' => 'https://openrouter.ai/api/v1',
         ]);
@@ -413,7 +414,7 @@ class DynamicContentTest extends TestCase
         config(['xplora.ai.enabled' => false]);
         Http::preventStrayRequests();
         Http::fake(['www.youtube.com/*' => Http::response($this->youtubeHtml())]);
-        $topic = $this->makeTopic($this->makeTerm());
+        $topic = $this->makeTopic($this->makeTerm(), ['title' => 'Linear equations']);
         $this->actingAs($this->makeContentAdmin());
 
         $this->post("/admin/topics/{$topic->id}/video/discover", ['query' => 'Linear equations'])

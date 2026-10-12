@@ -130,6 +130,9 @@ return [
         'base_url' => env('XPLORA_AI_BASE_URL', 'https://api.openai.com/v1'),
         'api_key' => env('XPLORA_AI_API_KEY'),
         'model' => env('XPLORA_AI_MODEL', 'gpt-4o-mini'),
+        'fallback_models' => array_values(array_filter(array_map('trim', explode(',', (string) env('XPLORA_AI_FALLBACK_MODELS', ''))))),
+        'max_attempts' => (int) env('XPLORA_AI_MAX_ATTEMPTS', 8),
+        'total_timeout' => (int) env('XPLORA_AI_TOTAL_TIMEOUT', 90),
         'timeout' => (int) env('XPLORA_AI_TIMEOUT', 30),
         // Number of game rounds generated per topic.
         'rounds' => (int) env('XPLORA_AI_ROUNDS', 6),

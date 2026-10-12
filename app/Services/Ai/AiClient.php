@@ -2,6 +2,8 @@
 
 namespace App\Services\Ai;
 
+use Closure;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -35,7 +37,7 @@ class AiClient
      *
      * @return array<string, mixed>|null
      */
-    public function json(string $system, string $user, int $maxTokens = 1600): ?array
+    public function json(string $system, string $user, int $maxTokens = 1600, ?Closure $accept = null, ?float $deadline = null): ?array
     {
         $this->failure = null;
 
@@ -43,54 +45,123 @@ class AiClient
             return null;
         }
 
+        $models = $this->models();
+        $deadline = min($deadline ?? PHP_FLOAT_MAX, microtime(true) + max(1, (int) config('xplora.ai.total_timeout', 90)));
+        $attempts = max(1, min(20, (int) config('xplora.ai.max_attempts', 8)));
+        if (! in_array('openrouter/free', $models, true)) {
+            $attempts = min($attempts, count($models));
+        }
+        for ($attempt = 0; $attempt < $attempts; $attempt++) {
+            if ($attempt === 1 && parse_url((string) config('xplora.ai.base_url'), PHP_URL_HOST) === 'openrouter.ai') {
+                $models = array_values(array_unique([
+                    ...array_filter($models, fn (string $model): bool => $model !== 'openrouter/free'),
+                    ...$this->availableFreeModels($deadline), 'openrouter/free',
+                ]));
+            }
+            $remaining = $deadline - microtime(true);
+            if ($remaining <= 0) {
+                break;
+            }
+            $model = $models[min($attempt, count($models) - 1)];
+            try {
+                $response = Http::withToken((string) config('xplora.ai.api_key'))
+                    ->acceptJson()
+                    ->connectTimeout(min(5, $remaining))
+                    ->timeout(min(max(1, (int) config('xplora.ai.timeout')), $remaining))
+                    ->post(rtrim((string) config('xplora.ai.base_url'), '/').'/chat/completions', [
+                        'model' => $model,
+                        'messages' => [
+                            ['role' => 'system', 'content' => $system],
+                            ['role' => 'user', 'content' => $user],
+                        ],
+                        'temperature' => 0.6,
+                        'max_tokens' => $maxTokens,
+                        'response_format' => ['type' => 'json_object'],
+                    ]);
+
+                if (! $response->successful()) {
+                    $this->failure = match ($response->status()) {
+                        401, 403 => 'The AI provider rejected access. Ask the administrator to check the API key and model permissions.',
+                        402 => 'The AI provider has insufficient credits. Ask the administrator to check the provider account.',
+                        429 => 'The AI provider is rate-limited or its quota is exhausted. Please try again later, or ask the administrator to check the provider limits.',
+                        default => 'The AI provider could not complete generation. Please try again later; if this continues, ask the administrator to check the provider and model settings.',
+                    };
+                    Log::warning('AI generation request failed.', [
+                        'status' => $response->status(),
+                        'model' => $model,
+                    ]);
+
+                    if ($response->status() === 401) {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                $content = data_get($response->json(), 'choices.0.message.content');
+
+                $decoded = is_string($content) ? $this->decode($content) : null;
+                if ($decoded === null || ($accept !== null && ! $accept($decoded))) {
+                    $this->failure = 'The AI provider returned incomplete or unreadable content. Please try generating again.';
+                    Log::warning('AI generation returned invalid JSON.', [
+                        'model' => $model,
+                        'finish_reason' => data_get($response->json(), 'choices.0.finish_reason'),
+                    ]);
+
+                    continue;
+                }
+                $this->failure = null;
+
+                return $decoded;
+            } catch (Throwable $exception) {
+                $this->failure = 'The AI provider could not be reached or took too long to respond. Please try again later.';
+                Log::warning('AI generation connection failed.', ['exception_type' => $exception::class]);
+
+            }
+        }
+
+        $this->failure ??= 'AI generation reached its time limit. Please retry in a moment.';
+
+        return null;
+    }
+
+    /** @return list<string> */
+    private function models(): array
+    {
+        $primary = (string) config('xplora.ai.model');
+        $fallbacks = array_values(array_filter(config('xplora.ai.fallback_models', []),
+            fn ($model): bool => is_string($model) && (str_ends_with($model, ':free') || $model === 'openrouter/free')));
+        if (parse_url((string) config('xplora.ai.base_url'), PHP_URL_HOST) === 'openrouter.ai') {
+            $fallbacks[] = 'openrouter/free';
+        }
+
+        return array_values(array_unique([$primary, ...$fallbacks]));
+    }
+
+    /** @return list<string> */
+    private function availableFreeModels(float $deadline): array
+    {
+        $remaining = $deadline - microtime(true);
+        if ($remaining <= 0) {
+            return [];
+        }
         try {
-            $response = Http::withToken((string) config('xplora.ai.api_key'))
-                ->acceptJson()
-                ->connectTimeout(5)
-                ->timeout((int) config('xplora.ai.timeout'))
-                ->post(rtrim((string) config('xplora.ai.base_url'), '/').'/chat/completions', [
-                    'model' => config('xplora.ai.model'),
-                    'messages' => [
-                        ['role' => 'system', 'content' => $system],
-                        ['role' => 'user', 'content' => $user],
-                    ],
-                    'temperature' => 0.6,
-                    'max_tokens' => $maxTokens,
-                    'response_format' => ['type' => 'json_object'],
-                ]);
+            return Cache::remember('ai:openrouter:free-models:v1', now()->addMinutes(30), function () use ($remaining): array {
+                $response = Http::acceptJson()->connectTimeout(min(3, $remaining))->timeout(min(5, $remaining))
+                    ->get('https://openrouter.ai/api/v1/models');
+                if (! $response->successful()) {
+                    return [];
+                }
 
-            if (! $response->successful()) {
-                $this->failure = match ($response->status()) {
-                    401, 403 => 'The AI provider rejected access. Ask the administrator to check the API key and model permissions.',
-                    402 => 'The AI provider has insufficient credits. Ask the administrator to check the provider account.',
-                    429 => 'The AI provider is rate-limited or its quota is exhausted. Please try again later, or ask the administrator to check the provider limits.',
-                    default => 'The AI provider could not complete generation. Please try again later; if this continues, ask the administrator to check the provider and model settings.',
-                };
-                Log::warning('AI generation request failed.', [
-                    'status' => $response->status(),
-                    'model' => config('xplora.ai.model'),
-                ]);
-
-                return null;
-            }
-
-            $content = data_get($response->json(), 'choices.0.message.content');
-
-            $decoded = is_string($content) ? $this->decode($content) : null;
-            if ($decoded === null) {
-                $this->failure = 'The AI provider returned incomplete or unreadable content. Please try generating again.';
-                Log::warning('AI generation returned invalid JSON.', [
-                    'model' => config('xplora.ai.model'),
-                    'finish_reason' => data_get($response->json(), 'choices.0.finish_reason'),
-                ]);
-            }
-
-            return $decoded;
-        } catch (Throwable $exception) {
-            $this->failure = 'The AI provider could not be reached or took too long to respond. Please try again later.';
-            Log::warning('AI generation connection failed.', ['exception_type' => $exception::class]);
-
-            return null;
+                return collect($response->json('data', []))->filter(fn ($model): bool => is_array($model)
+                    && is_string($model['id'] ?? null) && str_ends_with($model['id'], ':free')
+                    && isset($model['pricing']['prompt'], $model['pricing']['completion'])
+                    && (float) $model['pricing']['prompt'] === 0.0 && (float) $model['pricing']['completion'] === 0.0
+                    && in_array('response_format', $model['supported_parameters'] ?? [], true))
+                    ->pluck('id')->unique()->values()->all();
+            });
+        } catch (Throwable) {
+            return [];
         }
     }
 

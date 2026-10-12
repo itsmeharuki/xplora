@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicEvaluation;
 use App\Actions\RecordAuditLog;
+use App\Actions\StartContentGeneration;
 use App\Enums\ContentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveTopicRequest;
@@ -71,6 +72,12 @@ class TopicController extends Controller
             'slug' => $this->uniqueSlug($request->slug(), (int) $request->validated('term_id')),
         ]);
 
+        if ($request->boolean('background')) {
+            $id = app(StartContentGeneration::class)->handle($request->user(), 'topic', $topic->id, ['prepare_exam' => true]);
+            $audit->handle($request->user(), 'topic.created', 'topic', $topic->id, ['title' => $topic->title]);
+
+            return redirect()->route('admin.topics.edit', $topic)->with('success', 'Topic created. Its quiz is being prepared.')->with('generation_id', $id);
+        }
         $evaluation = $generateEvaluation->handle($topic);
         $generateAssessment->handle($topic->term);
 
@@ -188,6 +195,12 @@ class TopicController extends Controller
 
         $topic->save();
 
+        if ($request->boolean('background')) {
+            $id = app(StartContentGeneration::class)->handle($request->user(), 'topic', $topic->id, ['prepare_exam' => true]);
+            $audit->handle($request->user(), 'topic.updated', 'topic', $topic->id, ['title' => $topic->title]);
+
+            return back()->with('success', 'Topic saved. Its quiz is being prepared in the background.')->with('generation_id', $id);
+        }
         $evaluation = $generateEvaluation->handle($topic);
         $generateAssessment->handle($topic->term);
 

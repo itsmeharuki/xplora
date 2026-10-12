@@ -186,6 +186,7 @@ export default function Topics({
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
+                            createForm.transform((data) => ({ ...data, background: true }));
                             createForm.post('/admin/topics', { preserveScroll: true });
                         }}
                         className="mt-4 space-y-4"

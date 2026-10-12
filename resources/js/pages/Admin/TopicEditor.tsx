@@ -1,7 +1,9 @@
 import { CaretLeft, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
-import { router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import GenerationStatus from '@/components/GenerationStatus';
+import useContentGeneration from '@/lib/useContentGeneration';
+import type { SharedProps } from '@/types';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
@@ -103,8 +105,6 @@ export default function TopicEditor({
     const [findingVideo, setFindingVideo] = useState(false);
     const [generatingGame, setGeneratingGame] = useState(false);
     const [generatingEvaluation, setGeneratingEvaluation] = useState(false);
-    const [gameError, setGameError] = useState<string | null>(null);
-    const [evaluationError, setEvaluationError] = useState<string | null>(null);
 
     const syncVideo = (page: { props: Record<string, unknown> }) => {
         const updatedLesson = page.props.lesson as typeof lesson;
@@ -118,59 +118,35 @@ export default function TopicEditor({
         lessonForm.clearErrors('video_url', 'video_duration_seconds');
     };
 
+    const { auth, flash } = usePage<SharedProps>().props;
+    const generation = useContentGeneration(`editor:${auth.user?.id}:${topic.id}`, () => {
+        setFindingVideo(false);
+        setGeneratingGame(false);
+        setGeneratingEvaluation(false);
+        router.reload({ only: ['activity', 'questions', 'evaluation', 'lesson'], onSuccess: syncVideo });
+    });
+    useEffect(() => {
+        if (flash.generation_id) generation.watch(flash.generation_id);
+    }, [flash.generation_id, generation.watch]);
+    useEffect(() => {
+        if (!generation.busy) {
+            setFindingVideo(false);
+            setGeneratingGame(false);
+            setGeneratingEvaluation(false);
+        }
+    }, [generation.busy]);
     const findVideo = () => {
-        router.post(`/admin/topics/${topic.id}/video/discover`, {
-            query: `${topicForm.data.title} ${topicForm.data.learning_objective}`.trim().slice(0, 120),
-        }, {
-            preserveScroll: true,
-            onStart: () => setFindingVideo(true),
-            onSuccess: (page) => {
-                if (!(page.props.flash as { error?: string } | undefined)?.error) {
-                    syncVideo(page);
-                }
-            },
-            onFinish: () => setFindingVideo(false),
-        });
+        setFindingVideo(true);
+        void generation.run(`/generation/topics/${topic.id}/video`);
     };
-
     const generateGame = () => {
-        router.post(`/admin/topics/${topic.id}/activity/generate`, {
+        setGeneratingGame(true);
+        void generation.run(`/generation/topics/${topic.id}/activity`, {
             title: topicForm.data.title,
             short_description: topicForm.data.short_description,
             learning_objective: topicForm.data.learning_objective,
             introduction: lessonForm.data.introduction,
             sections: lessonForm.data.sections,
-        }, {
-            preserveScroll: true,
-            onStart: () => {
-                setGameError(null);
-                setGeneratingGame(true);
-            },
-            onSuccess: (page) => setGameError((page.props.flash as { error?: string })?.error ?? null),
-            onError: (errors) => {
-                setGameError(Object.values(errors).join(' '));
-                if (errors.title) {
-                    topicForm.setError('title', errors.title);
-                }
-                if (errors.short_description) {
-                    topicForm.setError('short_description', errors.short_description);
-                }
-                if (errors.learning_objective) {
-                    topicForm.setError('learning_objective', errors.learning_objective);
-                }
-                if (errors.introduction) {
-                    lessonForm.setError('introduction', errors.introduction);
-                }
-            },
-            onHttpException: () => {
-                setGameError('The server could not complete generation. Refresh the page and try again.');
-                return false;
-            },
-            onNetworkError: () => {
-                setGameError('Connection lost during generation. Check your connection and refresh the page before retrying.');
-                return false;
-            },
-            onFinish: () => setGeneratingGame(false),
         });
     };
 
@@ -178,6 +154,8 @@ export default function TopicEditor({
 
     return (
         <AdminLayout title={`Edit: ${topic.title}`}>
+            {generation.busy && <GenerationStatus label="Preparing topic content…" message={generation.message} />}
+            {generation.error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{generation.error} Use the generation buttons below to retry.</p>}
             <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
                 <a href="/admin/topics" className="inline-flex items-center gap-1 font-semibold text-primary-dark hover:underline">
                     <CaretLeft size={14} aria-hidden="true" /> Back to topics
@@ -194,6 +172,7 @@ export default function TopicEditor({
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
+                            topicForm.transform((data) => ({ ...data, background: true }));
                             topicForm.put(`/admin/topics/${topic.id}`, { preserveScroll: true });
                         }}
                         className="mt-4 space-y-4"
@@ -257,7 +236,7 @@ export default function TopicEditor({
                                 <option value="archived">Archived</option>
                             </Select>
                         </div>
-                        <Button type="submit" loading={topicForm.processing}>
+                        <Button type="submit" loading={topicForm.processing} disabled={generation.busy}>
                             Save topic
                         </Button>
                     </form>
@@ -268,6 +247,7 @@ export default function TopicEditor({
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
+                            lessonForm.transform((data) => ({ ...data, background: true }));
                             lessonForm.put(`/admin/topics/${topic.id}/lesson`, { preserveScroll: true, onSuccess: syncVideo });
                         }}
                         className="mt-4 space-y-4"
@@ -413,7 +393,7 @@ export default function TopicEditor({
                                     type="button"
                                     variant="secondary"
                                     loading={findingVideo}
-                                    disabled={lessonForm.processing || generatingGame}
+                                    disabled={generation.busy || lessonForm.processing}
                                     onClick={findVideo}
                                 >
                                     <VideoCamera size={16} weight="duotone" /> {findingVideo ? 'Finding video…' : 'Auto-find on YouTube'}
@@ -431,7 +411,7 @@ export default function TopicEditor({
                             </label>
                         </fieldset>
 
-                        <Button type="submit" loading={lessonForm.processing} disabled={findingVideo || generatingGame}>
+                        <Button type="submit" loading={lessonForm.processing} disabled={generation.busy}>
                             Save lesson
                         </Button>
                     </form>
@@ -453,15 +433,13 @@ export default function TopicEditor({
                         <Button
                             variant="secondary"
                             loading={generatingGame}
-                            disabled={findingVideo || lessonForm.processing || topicForm.processing || evaluationForm.processing || generatingEvaluation}
+                            disabled={generation.busy || lessonForm.processing || topicForm.processing || evaluationForm.processing}
                             onClick={generateGame}
                         >
                             <MagicWand size={16} weight="duotone" /> {generatingGame ? 'Generating…' : activity ? 'Regenerate' : 'Generate'}
                         </Button>
                     </div>
 
-                    {generatingGame && <GenerationStatus label="Building your practice games…" />}
-                    {gameError && <p role="alert" className="mt-3 text-sm text-red-700">{gameError}</p>}
                     {activity ? (
                         <>
                             <div className="mt-3 flex flex-wrap gap-2">
@@ -498,43 +476,21 @@ export default function TopicEditor({
                         <Button
                             variant="secondary"
                             loading={generatingEvaluation}
-                            disabled={evaluationForm.processing || topicForm.processing || lessonForm.processing || generatingGame || findingVideo}
-                            onClick={() => router.put(`/admin/topics/${topic.id}/evaluation`, {
-                                ...evaluationForm.data,
-                                regenerate: true,
-                            }, {
-                                preserveScroll: true,
-                                onStart: () => {
-                                    setEvaluationError(null);
-                                    setGeneratingEvaluation(true);
-                                },
-                                onSuccess: (page) => setEvaluationError((page.props.flash as { error?: string })?.error ?? null),
-                                onError: (errors) => {
-                                    evaluationForm.setError(errors);
-                                    setEvaluationError(Object.values(errors).join(' '));
-                                },
-                                onHttpException: () => {
-                                    setEvaluationError('The server could not complete generation. Refresh the page and try again.');
-                                    return false;
-                                },
-                                onNetworkError: () => {
-                                    setEvaluationError('Connection lost during generation. Check your connection and refresh the page before retrying.');
-                                    return false;
-                                },
-                                onFinish: () => setGeneratingEvaluation(false),
-                            })}
+                            disabled={generation.busy || evaluationForm.processing || topicForm.processing || lessonForm.processing}
+                            onClick={() => {
+                                setGeneratingEvaluation(true);
+                                void generation.run(`/generation/topics/${topic.id}/evaluation`);
+                            }}
                         >
                             <MagicWand size={16} weight="duotone" /> {generatingEvaluation ? 'Generating questions…' : 'Regenerate questions'}
                         </Button>
                         <p className="text-xs text-muted">Regenerate uses the saved topic and lesson. Save your content changes first.</p>
-                        {evaluationError && <p role="alert" className="text-sm text-red-700">{evaluationError}</p>}
                     </div>
                 </Card>
 
                 <Card>
                     <CardTitle>Generated topic quiz preview</CardTitle>
                     <p className="mt-2 text-sm text-muted">Questions and answers are generated automatically. Save topic changes or regenerate to refresh this quiz.</p>
-                    {(generatingEvaluation || topicForm.processing || lessonForm.processing) && <GenerationStatus label="Generating topic questions…" />}
                     <ul className="mt-4 divide-y divide-line">
                         {questions.length === 0 && (
                             <li className="py-4 text-sm text-muted">No questions yet for this topic.</li>

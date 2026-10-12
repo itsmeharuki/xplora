@@ -7,6 +7,7 @@ use App\Models\Assessment;
 use App\Models\Term;
 use App\Models\Topic;
 use App\Services\Ai\TopicQuestionGenerator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class GenerateTermAssessment
@@ -32,8 +33,16 @@ class GenerateTermAssessment
 
         $prepared = [];
         $limit = self::questionLimit();
+        $deadline = microtime(true) + 480;
         foreach ($topics as $topic) {
-            $generated = $this->questions->generate($topic, $limit, finalExam: true);
+            $key = 'assessment:prepared:'.$term->id.':'.$hash.':'.$topic->id;
+            $generated = $force ? null : Cache::get($key);
+            if (! is_array($generated) || $generated === []) {
+                $generated = $this->questions->generate($topic, $limit, finalExam: true, deadline: $deadline);
+                if ($generated !== []) {
+                    Cache::put($key, $generated, now()->addHour());
+                }
+            }
             if ($generated !== []) {
                 foreach ($generated as $question) {
                     $prepared[] = ['topic_id' => $topic->id, 'generated' => $question];

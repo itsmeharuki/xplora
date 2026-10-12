@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicEvaluation;
 use App\Actions\RecordAuditLog;
+use App\Actions\StartContentGeneration;
 use App\Http\Controllers\Controller;
 use App\Models\Topic;
 use Illuminate\Http\RedirectResponse;
@@ -35,6 +36,12 @@ class EvaluationController extends Controller
             $evaluation->update($validated);
         }
 
+        if ($request->boolean('background')) {
+            $id = app(StartContentGeneration::class)->handle($request->user(), 'evaluation', $topic->id, ['force' => $request->boolean('regenerate'), 'prepare_exam' => true]);
+            $audit->handle($request->user(), 'evaluation.updated', 'topic', $topic->id, ['title' => $evaluation->title]);
+
+            return back()->with('success', 'Quiz settings saved. Questions are being prepared.')->with('generation_id', $id);
+        }
         $generated = $generateEvaluation->handle($topic, force: $request->boolean('regenerate'));
         if ($generated !== null) {
             $generateAssessment->handle($topic->term);

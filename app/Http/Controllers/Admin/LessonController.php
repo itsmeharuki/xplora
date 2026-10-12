@@ -7,6 +7,7 @@ use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicActivity;
 use App\Actions\GenerateTopicEvaluation;
 use App\Actions\RecordAuditLog;
+use App\Actions\StartContentGeneration;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveLessonRequest;
 use App\Models\Topic;
@@ -93,6 +94,13 @@ class LessonController extends Controller
 
             return $lesson;
         });
+
+        if ($request->boolean('background')) {
+            $id = app(StartContentGeneration::class)->handle($request->user(), 'lesson', $topic->id, ['auto_video' => $autoVideo, 'prepare_exam' => true]);
+            $audit->handle($request->user(), 'lesson.updated', 'topic', $topic->id, ['title' => $topic->title]);
+
+            return back()->with('success', 'Lesson saved. Content is being prepared in the background.')->with('generation_id', $id);
+        }
 
         // Outside the transaction: a failed or slow lookup must not undo the
         // teacher's content, and the response still succeeds.

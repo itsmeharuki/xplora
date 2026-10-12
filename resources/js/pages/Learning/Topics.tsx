@@ -1,3 +1,4 @@
+import useContentGeneration from '@/lib/useContentGeneration';
 import { CaretRight, Check } from '@phosphor-icons/react';
 import { Link, router, usePage, usePoll } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -56,14 +57,13 @@ export default function Topics({
 }) {
     const canTake = usePage<SharedProps>().props.auth.user?.can_take_quizzes ?? true;
     const [search, setSearch] = useState(filters.search ?? '');
-    const [generating, setGenerating] = useState(false);
+    const generation = useContentGeneration(`exam:${usePage<SharedProps>().props.auth.user?.id}:${term.id}`, () => {
+        router.reload({ only: ['section_completion', 'assessment', 'exam_needs_generation', 'term_grade'] });
+    });
+    const generating = generation.busy;
     const requested = useRef(false);
     usePoll(15000, { only: ['section_completion', 'assessment', 'exam_needs_generation', 'term_grade'] });
-    const prepareExam = () => router.post(`/learn/${term.slug}/final-exam/generate`, {}, {
-        preserveScroll: true,
-        onStart: () => setGenerating(true),
-        onFinish: () => setGenerating(false),
-    });
+    const prepareExam = () => { void generation.run(`/generation/terms/${term.id}/exam`); };
     useEffect(() => {
         if (canTake && section_completion.ready && exam_needs_generation && !requested.current) {
             requested.current = true;
@@ -191,7 +191,8 @@ export default function Topics({
                 <h2 className="text-lg font-bold text-ink">Section final exam</h2>
                 <p className="mt-2 text-sm text-muted">{section_completion.completed} of {section_completion.total} students have completed this term. The exam unlocks for your section when everyone finishes.</p>
                 <p className="mt-2 text-sm text-muted">Twice as many questions per topic as the quizzes, with multi-step reasoning and application problems.</p>
-                {generating && <GenerationStatus label="Preparing your section’s final exam…" />}
+                {generation.error && <p role="alert" className="mt-3 text-sm text-red-700">{generation.error}</p>}
+                {generating && <GenerationStatus message={generation.message} label="Preparing your section’s final exam…" />}
                 {section_completion.ready && exam_needs_generation && !generating && <Button className="mt-3" onClick={prepareExam}>Retry exam generation</Button>}
                 {term_grade && <div className="mt-4 rounded-xl bg-canvas p-4 text-sm">
                     <p>Quiz average: {term_grade.quiz_average ?? 'Pending'}{term_grade.quiz_average !== null && '%'} · Final exam: {term_grade.exam_score ?? 'Pending'}{term_grade.exam_score !== null && '%'}</p>

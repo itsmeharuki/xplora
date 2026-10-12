@@ -23,10 +23,10 @@ class DiscoverLessonVideo
         }
 
         try {
-            $query ??= $this->buildQuery($lesson);
+            $query = $this->buildQuery($lesson).($query ? ' '.mb_substr($query, 0, 120) : '');
             $results = $this->search->search($query);
 
-            $best = $this->pick($results);
+            $best = $this->pick($results, $lesson);
 
             if ($best === null) {
                 return null;
@@ -48,7 +48,7 @@ class DiscoverLessonVideo
      * @param  array<int, array<string, mixed>>  $results
      * @return array<string, mixed>|null
      */
-    private function pick(array $results): ?array
+    private function pick(array $results, Lesson $lesson): ?array
     {
         if ($results === []) {
             return null;
@@ -56,12 +56,37 @@ class DiscoverLessonVideo
 
         $max = (int) config('xplora.youtube.max_duration_seconds');
 
-        $withDuration = array_filter($results, fn (array $video) => ($video['duration_seconds'] ?? 0) > 0);
-        $short = array_filter($withDuration, fn (array $video) => $video['duration_seconds'] <= $max);
+        $keywords = $this->keywords($lesson->topic?->title.' '.$lesson->title);
+        $context = $this->keywords($lesson->topic?->short_description.' '.$lesson->topic?->learning_objective.' '.$lesson->introduction);
+        $ranked = [];
+        foreach ($results as $video) {
+            $text = mb_strtolower(($video['title'] ?? '').' '.($video['description'] ?? ''));
+            $duration = (int) ($video['duration_seconds'] ?? 0);
+            if ($duration <= 0 || $duration > $max
+                || ! preg_match('/\b(math(?:ematics)?|algebra|geometry|trigonometry|calculus|statistics|arithmetic|equations?|fractions?|polynomials?|probability|integers?|ratios?|quadratic|logarithms?|functions?|percentages?|derivatives?|vectors?)\b/u', $text)
+                || preg_match('/\b(prank|gameplay|gaming|music video|trailer|vlog|reaction|lyrics)\b/u', $text)) {
+                continue;
+            }
+            $words = $this->keywords($text);
+            $matched = count(array_intersect($keywords, $words));
+            if ($keywords === [] || $matched < min(2, count($keywords))) {
+                continue;
+            }
+            $ranked[] = ['video' => $video, 'score' => $matched * 5 + count(array_intersect($context, $words))];
+        }
+        usort($ranked, fn (array $a, array $b): int => $b['score'] <=> $a['score']);
 
-        $pool = $short !== [] ? $short : ($withDuration !== [] ? $withDuration : $results);
+        return $ranked[0]['video'] ?? null;
+    }
 
-        return reset($pool) ?: null;
+    /** @return list<string> */
+    private function keywords(string $text): array
+    {
+        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(strip_tags($text)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $stop = ['the', 'and', 'for', 'with', 'from', 'this', 'that', 'how', 'learn', 'lesson', 'topic', 'introduction', 'intro', 'understand', 'math', 'mathematics', 'explained', 'solve', 'solving', 'using', 'about', 'basic', 'basics'];
+
+        return array_values(array_unique(array_map(fn (string $word): string => rtrim($word, 's'),
+            array_filter($words, fn (string $word): bool => mb_strlen($word) > 2 && ! in_array($word, $stop, true)))));
     }
 
     /**
@@ -104,11 +129,14 @@ class DiscoverLessonVideo
 
         $parts = array_filter([
             $topic->title,
+            $lesson->title,
+            $topic->short_description,
             $topic->learning_objective,
+            $lesson->introduction,
         ]);
 
         $query = trim(implode(' ', $parts));
-        $query = mb_substr($query, 0, 120);
+        $query = mb_substr(strip_tags($query), 0, 400).' mathematics lesson tutorial';
 
         return $query !== '' ? $query : $topic->title.' math lesson';
     }

@@ -31,7 +31,7 @@ class YouTubeSearch
         $limit = max(1, $limit);
 
         $hours = max(1, (int) config('xplora.youtube.cache_minutes'));
-        $cacheKey = 'youtube:search:'.md5(mb_strtolower($query).'|'.$limit);
+        $cacheKey = 'youtube:search:v2:'.md5(mb_strtolower($query).'|'.$limit);
 
         return Cache::remember($cacheKey, now()->addMinutes($hours), function () use ($query, $limit) {
             return $this->fetch($query, $limit);
@@ -160,6 +160,8 @@ class YouTubeSearch
         return [
             'id' => $id,
             'title' => $title,
+            'description' => collect(data_get($renderer, 'detailedMetadataSnippets.0.snippetText.runs',
+                data_get($renderer, 'descriptionSnippet.runs', [])))->pluck('text')->implode(' '),
             'author' => data_get($renderer, 'ownerText.runs.0.text')
                 ?? data_get($renderer, 'longBylineText.runs.0.text'),
             'duration_seconds' => $duration,

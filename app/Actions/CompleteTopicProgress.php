@@ -53,7 +53,7 @@ class CompleteTopicProgress
         DB::afterCommit(function () use ($progress, $topic): void {
             $student = User::find($progress->user_id);
             if ($student !== null && $topic->term->sectionCompletion($student)['ready']) {
-                app(GenerateTermAssessment::class)->handle($topic->term);
+                app(StartContentGeneration::class)->handle($student, 'exam', $topic->term_id);
             }
         });
 

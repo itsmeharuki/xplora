@@ -18,6 +18,7 @@ use App\Http\Controllers\AuthenticatedSessionController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EvaluationController;
+use App\Http\Controllers\GenerationController;
 use App\Http\Controllers\NewPasswordController;
 use App\Http\Controllers\PasswordResetLinkController;
 use App\Http\Controllers\ProfileController;
@@ -85,6 +86,9 @@ Route::middleware('guest')->group(function () {
 */
 
 Route::middleware('auth')->group(function () {
+    Route::post('/generation/topics/{topic}/{kind}', [GenerationController::class, 'store'])->middleware('throttle:6,1')->name('generation.topics');
+    Route::post('/generation/terms/{term}/exam', [GenerationController::class, 'exam'])->middleware('throttle:6,1')->name('generation.exam');
+    Route::get('/generation/{generation}', [GenerationController::class, 'show'])->name('generation.show');
     Route::get('/dashboard', [DashboardController::class, 'show'])->name('dashboard');
 
     Route::get('/learn', [TermController::class, 'index'])->name('terms.index');

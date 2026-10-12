@@ -138,7 +138,8 @@ class GenerateTopicActivity
             $digest .= "\nCreate different questions from this previous game: ".json_encode(array_column($previousPrompts, 'prompt'));
         }
 
-        $payload = $this->ai->json($system, $digest, maxTokens: $limit * 350);
+        $payload = $this->ai->json($system, $digest, maxTokens: $limit * 350,
+            accept: fn (array $payload): bool => count($this->normalize($payload['rounds'] ?? [], $limit)) === $limit);
 
         $rounds = $this->normalize($payload['rounds'] ?? [], $limit);
 

@@ -15,7 +15,7 @@ export interface AuthUser {
 
 export interface SharedProps {
     auth: { user: AuthUser | null };
-    flash: { success?: string | null; error?: string | null };
+    flash: { success?: string | null; error?: string | null; generation_id?: string | null };
     appName: string;
     [key: string]: unknown;
 }
