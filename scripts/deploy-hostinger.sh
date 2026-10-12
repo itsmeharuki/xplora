@@ -86,6 +86,9 @@ backup_path="$shared_path/public-backups/$release_id"
 shopt -s dotglob nullglob
 for source_path in "$release_path/public/"*; do
     asset_name="$(basename "$source_path")"
+    if [[ "$asset_name" == .htaccess ]]; then
+        continue
+    fi
     target_path="$public_path/$asset_name"
     if [[ -e "$target_path" || -L "$target_path" ]]; then
         mkdir -p "$backup_path"
@@ -125,6 +128,14 @@ for source_path in "$release_path/public/"*; do
     fi
 done
 
+# Recover cached browser assets even when a separate hPanel checkout removed them.
+for retained_assets in "$app_path/releases/"*/public/build/assets; do
+    if [[ -d "$retained_assets" ]]; then
+        mkdir -p "$public_path/build/assets"
+        cp -an "$retained_assets/." "$public_path/build/assets/"
+    fi
+done
+
 # Protect files left by an earlier hPanel Git checkout in public_html.
 cat > "$public_path/.htaccess-$release_id" <<'HTACCESS'
 DirectoryIndex index.php
@@ -136,7 +147,8 @@ DirectoryIndex index.php
     RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
 </IfModule>
 HTACCESS
-cat "$public_path/.htaccess" >> "$public_path/.htaccess-$release_id"
+cat "$release_path/public/.htaccess" >> "$public_path/.htaccess-$release_id"
+chmod 644 "$public_path/.htaccess-$release_id"
 mv -f "$public_path/.htaccess-$release_id" "$public_path/.htaccess"
 
 # Keep the active code in place until every deployment command succeeds.
