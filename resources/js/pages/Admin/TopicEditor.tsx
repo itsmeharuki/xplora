@@ -154,7 +154,7 @@ export default function TopicEditor({
 
     return (
         <AdminLayout title={`Edit: ${topic.title}`}>
-            {generation.busy && <GenerationStatus label="Preparing topic content…" message={generation.message} />}
+            {generation.busy && <GenerationStatus status={generation.status} progress={generation.progress} elapsedSeconds={generation.elapsedSeconds} label="Preparing topic content…" message={generation.message} />}
             {generation.error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{generation.error} Use the generation buttons below to retry.</p>}
             <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
                 <a href="/admin/topics" className="inline-flex items-center gap-1 font-semibold text-primary-dark hover:underline">

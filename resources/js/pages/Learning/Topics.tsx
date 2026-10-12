@@ -192,7 +192,7 @@ export default function Topics({
                 <p className="mt-2 text-sm text-muted">{section_completion.completed} of {section_completion.total} students have completed this term. The exam unlocks for your section when everyone finishes.</p>
                 <p className="mt-2 text-sm text-muted">Twice as many questions per topic as the quizzes, with multi-step reasoning and application problems.</p>
                 {generation.error && <p role="alert" className="mt-3 text-sm text-red-700">{generation.error}</p>}
-                {generating && <GenerationStatus message={generation.message} label="Preparing your section’s final exam…" />}
+                {generating && <GenerationStatus status={generation.status} progress={generation.progress} elapsedSeconds={generation.elapsedSeconds} message={generation.message} label="Preparing your section’s final exam…" />}
                 {section_completion.ready && exam_needs_generation && !generating && <Button className="mt-3" onClick={prepareExam}>Retry exam generation</Button>}
                 {term_grade && <div className="mt-4 rounded-xl bg-canvas p-4 text-sm">
                     <p>Quiz average: {term_grade.quiz_average ?? 'Pending'}{term_grade.quiz_average !== null && '%'} · Final exam: {term_grade.exam_score ?? 'Pending'}{term_grade.exam_score !== null && '%'}</p>

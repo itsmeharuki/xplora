@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { postJson } from '@/lib/http';
 
-interface GenerationState { status: 'queued' | 'running' | 'completed' | 'failed'; message: string }
+interface GenerationState { status: 'queued' | 'running' | 'completed' | 'failed'; message: string; progress?: number; created_at?: string | null }
 
 export default function useContentGeneration(key: string, onReady: () => void) {
     const storageKey = `xplora:generation:${key}`;
     const [id, setId] = useState<string | null>(() => typeof window === 'undefined' ? null : sessionStorage.getItem(storageKey));
     const [starting, setStarting] = useState(false);
     const [message, setMessage] = useState('Preparing your content…');
+    const [status, setStatus] = useState<GenerationState['status']>('queued');
+    const [progress, setProgress] = useState(0);
+    const [startedAt, setStartedAt] = useState<number | null>(null);
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const ready = useRef(onReady);
     ready.current = onReady;
@@ -19,12 +23,20 @@ export default function useContentGeneration(key: string, onReady: () => void) {
         sessionStorage.setItem(storageKey, generationId);
         setError(null);
         setId(generationId);
+        setStatus('queued');
+        setProgress(0);
+        setMessage('Queued. Generation will begin when a worker is available.');
+        setStartedAt(Date.now());
     }, [storageKey]);
 
     const run = async (url: string, data: unknown = {}) => {
         if (startingRef.current || id) return;
         startingRef.current = true;
         setStarting(true);
+        setStatus('queued');
+        setProgress(0);
+        setMessage('Starting your generation request…');
+        setStartedAt(Date.now());
         setError(null);
         try {
             const result = await postJson<{ id: string }>(url, data);
@@ -54,6 +66,10 @@ export default function useContentGeneration(key: string, onReady: () => void) {
                 const state = await response.json() as GenerationState;
                 if (stopped) return;
                 setMessage(state.message);
+                setStatus(state.status);
+                setProgress(state.progress ?? 0);
+                const createdAt = state.created_at ? Date.parse(state.created_at) : NaN;
+                if (Number.isFinite(createdAt)) setStartedAt(createdAt);
                 if (state.status === 'completed') {
                     finish();
                     ready.current();
@@ -80,5 +96,14 @@ export default function useContentGeneration(key: string, onReady: () => void) {
         return () => { stopped = true; clearTimeout(timer); controller.abort(); };
     }, [id, storageKey]);
 
-    return { run, watch, busy: starting || id !== null, message, error };
+    const busy = starting || id !== null;
+    useEffect(() => {
+        if (!busy || startedAt === null) return;
+        const update = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+        update();
+        const timer = setInterval(update, 1000);
+        return () => clearInterval(timer);
+    }, [busy, startedAt]);
+
+    return { run, watch, busy, message, status, progress, elapsedSeconds, error };
 }

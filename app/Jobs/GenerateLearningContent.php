@@ -48,7 +48,12 @@ class GenerateLearningContent implements ShouldQueue
 
     public function handle(GenerateTopicActivity $activity, GenerateTopicEvaluation $evaluation, DiscoverLessonVideo $video, GenerateTermAssessment $exam): void
     {
-        $this->state('running', 'Generating and checking topic-related content.');
+        $this->state('running', match ($this->kind) {
+            'activity' => 'Creating practice games and checking their answers…',
+            'video' => 'Searching for a short, topic-related math video…',
+            'exam' => 'Creating and checking the final exam questions…',
+            default => 'Creating topic quiz questions and checking their answers…',
+        });
         $user = User::findOrFail($this->userId);
         abort_unless($user->isApproved(), 403);
         if ($this->kind === 'exam') {
@@ -77,7 +82,7 @@ class GenerateLearningContent implements ShouldQueue
                 'lesson' => $this->prepareLesson($topic, $activity, $evaluation, $video),
                 default => null,
             };
-            if ($this->context['prepare_exam'] ?? false) {
+            if ($result !== null && ($this->context['prepare_exam'] ?? false)) {
                 app(StartContentGeneration::class)->handle($user, 'exam', $topic->term_id, ['preview' => true]);
             }
         }
@@ -91,17 +96,24 @@ class GenerateLearningContent implements ShouldQueue
 
             return;
         }
-        $this->state('completed', 'Your content is ready.');
+        $this->state('completed', 'Your content is ready.', 100);
     }
 
     private function prepareLesson(Topic $topic, GenerateTopicActivity $activity, GenerateTopicEvaluation $evaluation, DiscoverLessonVideo $video): ?Evaluation
     {
-        if (($this->context['auto_video'] ?? false) && $topic->lesson !== null) {
+        $result = $evaluation->handle($topic);
+        if ($result === null) {
+            return null;
+        }
+        $findVideo = ($this->context['auto_video'] ?? false) && $topic->lesson !== null;
+        $this->state('running', 'Topic quiz ready. Creating practice games and checking their answers…', $findVideo ? 33 : 50);
+        $activity->handle($topic);
+        if ($findVideo) {
+            $this->state('running', 'Quiz and practice step finished. Searching for a topic-related math video…', 67);
             $video->handle($topic->lesson);
         }
-        $activity->handle($topic);
 
-        return $evaluation->handle($topic);
+        return $result;
     }
 
     public function failed(?Throwable $exception): void
@@ -109,10 +121,13 @@ class GenerateLearningContent implements ShouldQueue
         $this->state('failed', 'Generation stopped before it finished. Previous content is preserved. Please retry.');
     }
 
-    private function state(string $status, string $message): void
+    private function state(string $status, string $message, ?int $progress = null): void
     {
+        $previous = Cache::get('generation:'.$this->generationId, []);
         Cache::put('generation:'.$this->generationId, [
             'user_id' => $this->userId, 'status' => $status, 'message' => $message,
+            'progress' => $progress ?? ($previous['progress'] ?? 0),
+            'created_at' => $previous['created_at'] ?? now()->toIso8601String(),
         ], now()->addHour());
     }
 }

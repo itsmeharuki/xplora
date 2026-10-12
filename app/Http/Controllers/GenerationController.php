@@ -46,6 +46,9 @@ class GenerationController extends Controller
         $state = Cache::get('generation:'.$generation);
         abort_unless(is_array($state) && $state['user_id'] === $request->user()->id, 404);
 
-        return response()->json(['status' => $state['status'], 'message' => $state['message']]);
+        return response()->json([
+            'status' => $state['status'], 'message' => $state['message'],
+            'progress' => $state['progress'] ?? 0, 'created_at' => $state['created_at'] ?? null,
+        ]);
     }
 }

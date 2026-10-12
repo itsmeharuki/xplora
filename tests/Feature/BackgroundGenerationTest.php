@@ -2,6 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Actions\DiscoverLessonVideo;
+use App\Actions\GenerateTermAssessment;
+use App\Actions\GenerateTopicActivity;
+use App\Actions\GenerateTopicEvaluation;
+use App\Actions\StartContentGeneration;
 use App\Jobs\GenerateLearningContent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,7 +29,8 @@ class BackgroundGenerationTest extends TestCase
         $this->actingAs($student);
         $id = $this->postJson("/generation/topics/{$topic->id}/activity")->assertAccepted()->json('id');
         $this->postJson("/generation/topics/{$topic->id}/activity")->assertAccepted()->assertJsonPath('id', $id);
-        $this->getJson('/generation/'.$id)->assertOk()->assertJsonPath('status', 'queued')->assertJsonMissingPath('user_id');
+        $this->getJson('/generation/'.$id)->assertOk()->assertJsonPath('status', 'queued')
+            ->assertJsonPath('progress', 0)->assertJsonStructure(['created_at'])->assertJsonMissingPath('user_id');
         $this->assertDatabaseCount('activities', 0);
         Bus::assertDispatchedTimes(GenerateLearningContent::class, 1);
         Http::assertNothingSent();
@@ -39,7 +45,8 @@ class BackgroundGenerationTest extends TestCase
 
         $id = $this->actingAs($student)->postJson("/generation/topics/{$topic->id}/activity")->assertAccepted()->json('id');
 
-        $this->getJson('/generation/'.$id)->assertOk()->assertJsonPath('status', 'completed')->assertJsonMissingPath('answers');
+        $this->getJson('/generation/'.$id)->assertOk()->assertJsonPath('status', 'completed')
+            ->assertJsonPath('progress', 100)->assertJsonMissingPath('answers');
         $this->assertNotNull($topic->publishedActivity());
     }
 
@@ -72,6 +79,95 @@ class BackgroundGenerationTest extends TestCase
         $this->assertDatabaseHas('lessons', ['topic_id' => $topic->id, 'introduction' => 'Isolate the variable']);
         Bus::assertDispatched(GenerateLearningContent::class, fn ($job): bool => $job->kind === 'lesson' && $job->resourceId === $topic->id);
         Http::assertNothingSent();
+    }
+
+    public function test_lesson_reports_finished_steps_and_generates_the_quiz_before_games_and_video(): void
+    {
+        Bus::fake([GenerateLearningContent::class]);
+        $this->freezeTime();
+        $topic = $this->makeTopic($this->makeTerm());
+        $topic->lesson()->create(['title' => 'Linear equations', 'status' => 'published', 'order' => 0]);
+        $quiz = $topic->evaluations()->create(['title' => 'Quiz', 'status' => 'published', 'passing_score' => 60]);
+        $admin = User::factory()->contentAdmin()->create();
+        $this->actingAs($admin);
+        $id = app(StartContentGeneration::class)->handle($admin, 'lesson', $topic->id, ['auto_video' => true]);
+        $createdAt = $this->getJson('/generation/'.$id)->json('created_at');
+        $evaluation = $this->mock(GenerateTopicEvaluation::class);
+        $evaluation->shouldReceive('handle')->once()->andReturnUsing(function () use ($id, $quiz) {
+            $this->getJson('/generation/'.$id)->assertJsonPath('status', 'running')->assertJsonPath('progress', 0);
+
+            return $quiz;
+        });
+        $activity = $this->mock(GenerateTopicActivity::class);
+        $activity->shouldReceive('handle')->once()->andReturnUsing(function () use ($id) {
+            $this->getJson('/generation/'.$id)->assertJsonPath('progress', 33);
+
+            return null;
+        });
+        $video = $this->mock(DiscoverLessonVideo::class);
+        $video->shouldReceive('handle')->once()->andReturnUsing(function () use ($id) {
+            $this->getJson('/generation/'.$id)->assertJsonPath('progress', 67);
+
+            return null;
+        });
+
+        (new GenerateLearningContent($id, $admin->id, 'lesson', $topic->id, ['auto_video' => true]))
+            ->handle($activity, $evaluation, $video, app(GenerateTermAssessment::class));
+
+        $this->getJson('/generation/'.$id)->assertOk()->assertJsonPath('status', 'completed')
+            ->assertJsonPath('progress', 100)->assertJsonPath('created_at', $createdAt);
+    }
+
+    public function test_lesson_without_video_reports_quiz_completion_before_the_practice_step(): void
+    {
+        Bus::fake([GenerateLearningContent::class]);
+        $topic = $this->makeTopic($this->makeTerm());
+        $quiz = $topic->evaluations()->create(['title' => 'Quiz', 'status' => 'published', 'passing_score' => 60]);
+        $admin = User::factory()->contentAdmin()->create();
+        $this->actingAs($admin);
+        $id = app(StartContentGeneration::class)->handle($admin, 'lesson', $topic->id);
+        $evaluation = $this->mock(GenerateTopicEvaluation::class);
+        $evaluation->shouldReceive('handle')->once()->andReturn($quiz);
+        $activity = $this->mock(GenerateTopicActivity::class);
+        $activity->shouldReceive('handle')->once()->andReturnUsing(function () use ($id) {
+            $this->getJson('/generation/'.$id)->assertJsonPath('progress', 50);
+
+            return null;
+        });
+        $video = $this->mock(DiscoverLessonVideo::class);
+        $video->shouldNotReceive('handle');
+
+        (new GenerateLearningContent($id, $admin->id, 'lesson', $topic->id))
+            ->handle($activity, $evaluation, $video, app(GenerateTermAssessment::class));
+
+        $this->getJson('/generation/'.$id)->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('progress', 100);
+    }
+
+    public function test_failed_lesson_quiz_skips_game_and_video_requests_and_remains_retryable(): void
+    {
+        Bus::fake([GenerateLearningContent::class]);
+        $topic = $this->makeTopic($this->makeTerm());
+        $admin = User::factory()->contentAdmin()->create();
+        $this->actingAs($admin);
+        $id = app(StartContentGeneration::class)->handle($admin, 'lesson', $topic->id, ['auto_video' => true]);
+        $evaluation = $this->mock(GenerateTopicEvaluation::class);
+        $evaluation->shouldReceive('handle')->once()->andReturnNull();
+        $evaluation->shouldReceive('failureMessage')->once()->andReturn('The AI provider took too long to respond.');
+        $activity = $this->mock(GenerateTopicActivity::class);
+        $activity->shouldNotReceive('handle');
+        $video = $this->mock(DiscoverLessonVideo::class);
+        $video->shouldNotReceive('handle');
+
+        (new GenerateLearningContent($id, $admin->id, 'lesson', $topic->id, ['auto_video' => true, 'prepare_exam' => true]))
+            ->handle($activity, $evaluation, $video, app(GenerateTermAssessment::class));
+
+        $this->getJson('/generation/'.$id)->assertOk()->assertJsonPath('status', 'failed')
+            ->assertJsonPath('progress', 0)->assertJsonPath('message', 'The AI provider took too long to respond.');
+        $this->assertDatabaseCount('activities', 0);
+        $this->assertDatabaseCount('evaluations', 0);
+        Bus::assertDispatchedTimes(GenerateLearningContent::class, 1);
+        $retryId = app(StartContentGeneration::class)->handle($admin, 'lesson', $topic->id);
+        $this->assertNotSame($id, $retryId);
     }
 
     public function test_generation_requires_access_and_students_cannot_discover_videos_or_start_an_incomplete_section_exam(): void

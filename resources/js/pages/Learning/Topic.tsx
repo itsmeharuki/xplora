@@ -618,7 +618,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                         </Card>
 
                         {generation.error && <p role="alert" className="my-3 text-sm text-red-700">{generation.error}</p>}
-                        {generating && <GenerationStatus message={generation.message} label={generating === 'activity' ? 'Building your practice games…' : 'Preparing your topic quiz…'} />}
+                        {generating && <GenerationStatus status={generation.status} progress={generation.progress} elapsedSeconds={generation.elapsedSeconds} message={generation.message} label={generating === 'activity' ? 'Building your practice games…' : 'Preparing your topic quiz…'} />}
                         {!activity && canTake && <Card>
                             <CardTitle>Practice games</CardTitle>
                             <p className="my-3 text-sm text-muted">Build a varied challenge for {topic.title}. No saved questions needed.</p>

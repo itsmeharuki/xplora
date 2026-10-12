@@ -25,7 +25,7 @@ export default function Assessments({ terms, filters }: { terms: TermGroup[]; fi
     return <AdminLayout title="Automatic assessments & final exams">
         <p className="mb-5 text-sm text-muted">Topic assessments are automatic quizzes. Each term has a separate final exam with twice as many questions per topic and more challenging reasoning. It unlocks only when every approved student in the section completes the term.</p>
         <SearchBar className="mb-5 max-w-md" value={search} onChange={setSearch} onSearch={(value) => router.get('/admin/assessments', value ? { search: value } : {}, { preserveState: true })} placeholder="Search terms or exams…" />
-        {generation.busy && <GenerationStatus label="Preparing the final exam…" message={generation.message} />}
+        {generation.busy && <GenerationStatus status={generation.status} progress={generation.progress} elapsedSeconds={generation.elapsedSeconds} label="Preparing the final exam…" message={generation.message} />}
         {generation.error && <p role="alert" className="mb-4 text-sm text-red-600">{generation.error}</p>}
         {terms.length === 0 && <p className="text-sm text-muted">No matching terms.</p>}
         <div className="grid gap-4 lg:grid-cols-2">
