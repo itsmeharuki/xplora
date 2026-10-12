@@ -24,6 +24,7 @@ class BackgroundGenerationTest extends TestCase
 
     public function test_module_generation_retries_temporary_provider_failure_without_publishing_incomplete_content(): void
     {
+        config()->set('xplora.documents.use_ai', true);
         config()->set([
             'queue.default' => 'database', 'xplora.ai.enabled' => true, 'xplora.ai.api_key' => 'test-key',
             'xplora.ai.base_url' => 'https://ai.example.test/v1', 'xplora.ai.max_attempts' => 1,

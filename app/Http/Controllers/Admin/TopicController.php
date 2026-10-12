@@ -59,7 +59,9 @@ class TopicController extends Controller
                 'term' => $topic->term?->name,
                 'term_id' => $topic->term_id,
                 'document' => $topic->document ? collect($topic->document)->only(['name', 'status', 'error', 'generation_id'])->all() : null,
-                'questions' => $topic->questions()->count(),
+                'questions' => $topic->document !== null
+                    ? ($topic->evaluations()->orderBy('id')->first()?->questions()->count() ?? 0)
+                    : $topic->questions()->count(),
             ]),
             'terms' => Term::orderBy('order')->get(['id', 'name']),
             'filters' => [
@@ -308,7 +310,7 @@ class TopicController extends Controller
             $hash = GenerateTopicEvaluation::sourceHash($topic);
             $quiz = $topic->evaluations()->where('source_hash', $hash)->first();
             $game = $topic->activities()->where('configuration->source_hash', $hash)->first();
-            if ($quiz === null || $quiz->questions()->count() < GenerateTopicEvaluation::questionLimit()
+            if ($quiz === null || $quiz->questions()->count() < GenerateTopicEvaluation::requiredQuestionCount($topic)
                 || $game === null || $game->rounds() === []) {
                 throw ValidationException::withMessages(['status' => 'Prepare the complete document-based assessment and minigame before publishing this category.']);
             }
@@ -319,7 +321,7 @@ class TopicController extends Controller
         // The lesson's video is shown to students only when published, so it
         // must follow the topic's status — otherwise publishing hides the clip.
         $topic->lesson?->videos()->update(['status' => $validated['status']]);
-        $evaluations = $topic->evaluations()->where('generator', 'ai');
+        $evaluations = $topic->evaluations()->whereIn('generator', ['ai', 'source']);
         if ($topic->document !== null && $validated['status'] === 'published') {
             $evaluations->where('source_hash', GenerateTopicEvaluation::sourceHash($topic));
         }

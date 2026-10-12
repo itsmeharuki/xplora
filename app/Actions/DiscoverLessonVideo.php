@@ -127,6 +127,17 @@ class DiscoverLessonVideo
             return $lesson->title.' math lesson';
         }
 
+        if ($topic->document !== null) {
+            $text = $lesson->sections()->orderBy('order')->limit(8)->pluck('body')->implode(' ');
+            foreach (['abstract algebra', 'linear algebra', 'quadratic equations', 'linear equations', 'polynomials', 'fractions', 'geometry', 'trigonometry', 'calculus', 'statistics'] as $concept) {
+                if (mb_stripos($text, $concept) !== false) {
+                    return $concept.' mathematics lesson tutorial';
+                }
+            }
+
+            return preg_replace('/\s*[—-]\s*Part\s+\d+$/u', '', $topic->title).' mathematics lesson tutorial';
+        }
+
         $parts = array_filter([
             $topic->title,
             $lesson->title,

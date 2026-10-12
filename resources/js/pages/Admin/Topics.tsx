@@ -184,7 +184,7 @@ export default function Topics({
 
                 <Card className="h-fit">
                     <CardTitle>Upload a lesson</CardTitle>
-                    <p className="mt-2 text-sm text-muted">Your document is read and organized into topic categories. Each category gets a source-based lesson, an extended assessment, and practice minigames.</p>
+                    <p className="mt-2 text-sm text-muted">Upload a module to create its lesson, assessment, and practice minigames automatically from the document. No AI generation is needed.</p>
                     <form
                         onSubmit={async (event) => {
                             event.preventDefault();

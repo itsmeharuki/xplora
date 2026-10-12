@@ -17,7 +17,8 @@ class GenerateTopicEvaluation
         return $this->questions->failureMessage();
     }
 
-    public function handle(Topic $topic, bool $force = false): ?Evaluation
+    /** @param list<array<string, mixed>>|null $preparedQuestions */
+    public function handle(Topic $topic, bool $force = false, ?array $preparedQuestions = null): ?Evaluation
     {
         if ($topic->status === ContentStatus::Archived) {
             return null;
@@ -28,12 +29,13 @@ class GenerateTopicEvaluation
             return $evaluation;
         }
         $limit = self::questionLimit();
-        $generated = $this->questions->generate($topic, $limit, includeDraftLesson: ! $topic->isPublished());
-        if ($generated === []) {
+        $generated = $preparedQuestions ?? $this->questions->generate($topic, $limit, includeDraftLesson: ! $topic->isPublished());
+        $sourceBased = $topic->document !== null && ! config('xplora.documents.use_ai');
+        if ($generated === [] || (! $sourceBased && count($generated) !== $limit)) {
             return null;
         }
 
-        return DB::transaction(function () use ($topic, $generated, $hash, $force): ?Evaluation {
+        return DB::transaction(function () use ($topic, $generated, $hash, $force, $sourceBased): ?Evaluation {
             $currentTopic = Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
             if (self::sourceHash($currentTopic) !== $hash) {
                 return null;
@@ -56,7 +58,10 @@ class GenerateTopicEvaluation
                 $links[$question->id] = ['order' => count($links), 'points' => 1];
             }
             $evaluation->questions()->sync($links);
-            $evaluation->update(['source_hash' => $hash, 'generator' => 'ai', 'status' => $currentTopic->status]);
+            $evaluation->update(['source_hash' => $hash, 'generator' => $sourceBased ? 'source' : 'ai', 'status' => $currentTopic->status]);
+            if ($sourceBased) {
+                $currentTopic->update(['document' => [...$currentTopic->document, 'questions_required' => count($generated)]]);
+            }
 
             return $evaluation;
         });
@@ -66,11 +71,18 @@ class GenerateTopicEvaluation
     {
         return hash('sha256', json_encode([
             TopicQuestionGenerator::content($topic, includeDraftLesson: ! $topic->isPublished()), self::questionLimit(),
+            $topic->document !== null && ! config('xplora.documents.use_ai') ? 'source-v1' : 'ai-v1',
         ], JSON_THROW_ON_ERROR));
     }
 
     public static function questionLimit(): int
     {
         return max(1, min(100, (int) config('xplora.evaluation.questions_per_topic')));
+    }
+
+    public static function requiredQuestionCount(Topic $topic): int
+    {
+        return $topic->document !== null && ! config('xplora.documents.use_ai')
+            ? max(1, (int) ($topic->document['questions_required'] ?? 1)) : self::questionLimit();
     }
 }

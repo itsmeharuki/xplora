@@ -25,6 +25,12 @@ class TopicDocumentImportTest extends TestCase
     use BuildsCurriculum;
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('xplora.documents.use_ai', true);
+    }
+
     public function test_pdf_module_is_read_and_published_with_its_lesson_assessment_and_game_automatically(): void
     {
         Storage::fake('local');

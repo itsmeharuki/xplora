@@ -3,6 +3,7 @@
 return [
 
     'documents' => [
+        'use_ai' => (bool) env('XPLORA_DOCUMENTS_USE_AI', false),
         'max_bytes' => 5 * 1024 * 1024 * 1024,
         'chunk_bytes' => 1024 * 1024,
         'category_characters' => 20000,

@@ -120,7 +120,7 @@ class GenerateLearningContent implements ShouldQueue
         if ($result === null && ! ($this->context['document'] ?? false)) {
             return null;
         }
-        $findVideo = ($this->context['auto_video'] ?? false) && $topic->lesson !== null;
+        $findVideo = (($this->context['auto_video'] ?? false) || ($topic->document !== null && ! config('xplora.documents.use_ai'))) && $topic->lesson !== null;
         $this->state('running', $result !== null
             ? 'Topic quiz ready. Creating practice games and checking their answers…'
             : 'Quiz generation could not finish. Preparing practice games from the document…', $findVideo ? 33 : 50);

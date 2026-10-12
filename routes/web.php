@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\SectionController as AdminSectionController;
 use App\Http\Controllers\Admin\StudentProgressController as AdminStudentProgressController;
 use App\Http\Controllers\Admin\TermController as AdminTermController;
 use App\Http\Controllers\Admin\TopicController as AdminTopicController;
+use App\Http\Controllers\Admin\TopicDocumentSyncController;
 use App\Http\Controllers\Admin\TopicDocumentUploadController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AssessmentController;
@@ -163,6 +164,8 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::delete('/topic-document-uploads/{upload}', [TopicDocumentUploadController::class, 'destroy'])->name('document-uploads.destroy');
     Route::post('/topics', [AdminTopicController::class, 'store'])->name('topics.store');
     Route::post('/topics/{topic}/document', [AdminTopicController::class, 'document'])->name('topics.document');
+    Route::get('/topics/{topic}/document/sync', [TopicDocumentSyncController::class, 'show'])->name('topics.document-sync.show');
+    Route::post('/topics/{topic}/document/sync', [TopicDocumentSyncController::class, 'store'])->middleware('throttle:60,1')->name('topics.document-sync.store');
     Route::get('/topics/{topic}/edit', [AdminTopicController::class, 'edit'])->name('topics.edit');
     Route::put('/topics/{topic}', [AdminTopicController::class, 'update'])->name('topics.update');
     Route::patch('/topics/{topic}/status', [AdminTopicController::class, 'status'])->name('topics.status');

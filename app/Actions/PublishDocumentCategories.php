@@ -19,7 +19,7 @@ class PublishDocumentCategories
                 return false;
             }
             $categories = Topic::where('document->source_topic_id', $sourceId)
-                ->where('document->path', $source->document['path'])->orderBy('id')->lockForUpdate()->get();
+                ->where('document->path', $source->document['path'])->where('status', '!=', ContentStatus::Archived->value)->orderBy('id')->lockForUpdate()->get();
             if ($categories->isEmpty()) {
                 return false;
             }
@@ -29,9 +29,9 @@ class PublishDocumentCategories
                     return false;
                 }
                 $hash = GenerateTopicEvaluation::sourceHash($category);
-                $quiz = $category->evaluations()->where('generator', 'ai')->where('source_hash', $hash)->first();
+                $quiz = $category->evaluations()->whereIn('generator', ['ai', 'source'])->where('source_hash', $hash)->first();
                 $game = $category->activities()->where('configuration->source_hash', $hash)->first();
-                if ($quiz === null || $quiz->questions()->count() < GenerateTopicEvaluation::questionLimit()
+                if ($quiz === null || $quiz->questions()->count() < GenerateTopicEvaluation::requiredQuestionCount($category)
                     || $game === null || $game->rounds() === []) {
                     return false;
                 }

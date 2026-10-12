@@ -57,7 +57,7 @@ class AiFallbackTest extends TestCase
                 ['id' => 'available:free', 'pricing' => ['prompt' => '0', 'completion' => '0'], 'supported_parameters' => ['response_format']],
                 ['id' => 'paid:free', 'pricing' => ['prompt' => '1', 'completion' => '1'], 'supported_parameters' => ['response_format']],
             ]]),
-            'openrouter.ai/api/v1/chat/completions' => Http::sequence()->push([], 503)->push($this->answer(['ready' => true])),
+            'openrouter.ai/api/v1/chat/completions' => Http::sequence()->push([], 503)->push([], 503)->push($this->answer(['ready' => true])),
         ]);
 
         $this->assertSame(['ready' => true], app(AiClient::class)->json('JSON', 'Math'));

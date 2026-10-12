@@ -5,6 +5,7 @@ namespace App\Services\Ai;
 use App\Enums\ContentStatus;
 use App\Models\Question;
 use App\Models\Topic;
+use App\Services\Documents\SourceQuestionGenerator;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
@@ -20,8 +21,11 @@ class TopicQuestionGenerator
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function generate(Topic $topic, int $limit, bool $includeDraftLesson = false, bool $finalExam = false, ?float $deadline = null): array
+    public function generate(Topic $topic, int $limit, bool $includeDraftLesson = false, bool $finalExam = false, ?float $deadline = null, array $excludedPrompts = []): array
     {
+        if ($topic->document !== null && ! config('xplora.documents.use_ai')) {
+            return app(SourceQuestionGenerator::class)->generate($topic, $limit);
+        }
         if (! $this->ai->configured()) {
             return [];
         }
@@ -52,6 +56,9 @@ class TopicQuestionGenerator
         $reference .= "\nVariation seed: ".Str::uuid();
         $previous = $topic->evaluations()->first()?->questions()->pluck('prompt')->all() ?? [];
         $previousKeys = array_map(fn (string $prompt): string => mb_strtolower(trim($prompt)), $previous);
+        if ($excludedPrompts !== []) {
+            $reference .= "\nDo not repeat these already prepared questions: ".json_encode($excludedPrompts, JSON_THROW_ON_ERROR);
+        }
         if ($previous !== []) {
             $reference .= "\nUse different questions from these previous prompts: ".json_encode($previous);
         }
@@ -64,8 +71,8 @@ class TopicQuestionGenerator
             if ($prepared !== []) {
                 $batchReference .= "\nDo not repeat these questions from earlier batches: ".json_encode(array_column($prepared, 'prompt'), JSON_THROW_ON_ERROR);
             }
-            $keys = [...($finalExam ? $previousKeys : []), ...array_map(fn (array $question): string => mb_strtolower(trim($question['prompt'])), $prepared)];
-            $rejectRepeated = $finalExam || $prepared !== [];
+            $keys = [...($finalExam ? $previousKeys : []), ...array_map(fn (string $prompt): string => mb_strtolower(trim($prompt)), $excludedPrompts), ...array_map(fn (array $question): string => mb_strtolower(trim($question['prompt'])), $prepared)];
+            $rejectRepeated = $finalExam || $prepared !== [] || $excludedPrompts !== [];
             $payload = $this->ai->json($batchSystem, $batchReference, max(4000, $batchSize * 350),
                 fn (array $payload): bool => $this->validateQuestions($payload, $batchSize, $rejectRepeated, $keys) !== [], deadline: $deadline);
             $batch = $this->validateQuestions($payload ?? [], $batchSize, $rejectRepeated, $keys);

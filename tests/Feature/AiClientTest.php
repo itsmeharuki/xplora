@@ -10,6 +10,21 @@ use Tests\TestCase;
 
 class AiClientTest extends TestCase
 {
+    public function test_openrouter_free_fallback_runs_before_discovered_models_and_preserves_quota_errors(): void
+    {
+        config(['xplora.ai.base_url' => 'https://openrouter.ai/api/v1', 'xplora.ai.model' => 'primary:free', 'xplora.ai.fallback_models' => [], 'xplora.ai.max_attempts' => 2]);
+        Http::fake([
+            'openrouter.ai/api/v1/models' => Http::response(['data' => []]),
+            'openrouter.ai/api/v1/chat/completions' => Http::sequence()->push([], 429)->push(['choices' => [['message' => ['content' => '{"ok":true}']]]])->push([], 429)->pushFailedConnection(),
+        ]);
+        $client = app(AiClient::class);
+        $this->assertSame(['ok' => true], $client->json('Teacher', 'Lesson'));
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://openrouter.ai/api/v1/chat/completions' && $request['model'] === 'openrouter/free');
+
+        $this->assertNull($client->json('Teacher', 'Lesson'));
+        $this->assertStringContainsString('rate-limited', $client->failureMessage());
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

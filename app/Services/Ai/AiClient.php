@@ -40,6 +40,7 @@ class AiClient
     public function json(string $system, string $user, int $maxTokens = 1600, ?Closure $accept = null, ?float $deadline = null): ?array
     {
         $this->failure = null;
+        $providerFailure = null;
 
         if (! $this->configured()) {
             return null;
@@ -54,8 +55,7 @@ class AiClient
         for ($attempt = 0; $attempt < $attempts; $attempt++) {
             if ($attempt === 1 && parse_url((string) config('xplora.ai.base_url'), PHP_URL_HOST) === 'openrouter.ai') {
                 $models = array_values(array_unique([
-                    ...array_filter($models, fn (string $model): bool => $model !== 'openrouter/free'),
-                    ...$this->availableFreeModels($deadline), 'openrouter/free',
+                    ...$models, ...$this->availableFreeModels($deadline),
                 ]));
             }
             $remaining = $deadline - microtime(true);
@@ -86,6 +86,9 @@ class AiClient
                         429 => 'The AI provider is rate-limited or its quota is exhausted. Please try again later, or ask the administrator to check the provider limits.',
                         default => 'The AI provider could not complete generation. Please try again later; if this continues, ask the administrator to check the provider and model settings.',
                     };
+                    if (in_array($response->status(), [401, 402, 403, 429], true)) {
+                        $providerFailure ??= $this->failure;
+                    }
                     Log::warning('AI generation request failed.', [
                         'status' => $response->status(),
                         'model' => $model,
@@ -120,7 +123,7 @@ class AiClient
             }
         }
 
-        $this->failure ??= 'AI generation reached its time limit. Please retry in a moment.';
+        $this->failure = $providerFailure ?? $this->failure ?? 'AI generation reached its time limit. Please retry in a moment.';
 
         return null;
     }

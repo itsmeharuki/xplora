@@ -17,9 +17,13 @@ export default function useContentGeneration(key: string, onReady: () => void) {
     ready.current = onReady;
     const mounted = useRef(true);
     const startingRef = useRef(false);
+    const activeId = useRef(id);
+    activeId.current = id;
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
     const watch = useCallback((generationId: string) => {
+        if (activeId.current === generationId || sessionStorage.getItem(`${storageKey}:finished`) === generationId) return;
+        activeId.current = generationId;
         sessionStorage.setItem(storageKey, generationId);
         setError(null);
         setId(generationId);
@@ -57,6 +61,8 @@ export default function useContentGeneration(key: string, onReady: () => void) {
         const started = Date.now();
         const finish = () => {
             sessionStorage.removeItem(storageKey);
+            sessionStorage.setItem(`${storageKey}:finished`, id);
+            activeId.current = null;
             setId(null);
         };
         const poll = async () => {

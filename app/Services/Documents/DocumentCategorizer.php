@@ -60,6 +60,13 @@ class DocumentCategorizer
     private function fromHeadings(string $text, string $title): array
     {
         preg_match_all('/^(?:#{1,6}\s+|(?:Chapter|Lesson|Topic|Unit|Category)\s+\d+\s*[:.\-]?\s*)([^\n]{1,100})$/imu', $text, $matches, PREG_OFFSET_CAPTURE);
+        $valid = [];
+        foreach ($matches[1] as $index => $heading) {
+            if (preg_match('/^\p{L}[\p{L}\p{N} ,:()\-]{3,99}$/u', trim($heading[0])) === 1) {
+                $valid[] = $index;
+            }
+        }
+        $matches = [array_values(array_intersect_key($matches[0], array_flip($valid))), array_values(array_intersect_key($matches[1], array_flip($valid)))];
         if (count($matches[0]) < 2) {
             return [['title' => $title, 'body' => $text]];
         }

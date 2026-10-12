@@ -67,7 +67,9 @@ class GenerateTermAssessment
             }
             $assessment ??= $term->assessments()->create([
                 'title' => $term->name.' final exam',
-                'instructions' => 'Apply what you learned across the term. These questions require deeper reasoning and multiple steps.',
+                'instructions' => ! config('xplora.documents.use_ai') && ! $term->publishedTopics()->whereNull('document')->exists()
+                    ? 'Answer all questions based on the uploaded modules across this term.'
+                    : 'Apply what you learned across the term. These questions require deeper reasoning and multiple steps.',
                 'passing_score' => 60,
                 'status' => ContentStatus::Published,
                 ...$attributes,
@@ -83,7 +85,7 @@ class GenerateTermAssessment
             $assessment->questions()->sync($links);
             $assessment->fill(['status' => ContentStatus::Published, ...$attributes]);
             $assessment->source_hash = $hash;
-            $assessment->generator = 'ai';
+            $assessment->generator = $term->publishedTopics()->whereNull('document')->exists() || config('xplora.documents.use_ai') ? 'ai' : 'source';
             $assessment->save();
 
             return $assessment;

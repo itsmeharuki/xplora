@@ -1,5 +1,5 @@
 import { CaretLeft, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
-import { Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import GenerationStatus from '@/components/GenerationStatus';
 import useContentGeneration from '@/lib/useContentGeneration';
@@ -10,6 +10,7 @@ import Card, { CardTitle } from '@/components/ui/Card';
 import { Input, Select, Textarea } from '@/components/ui/FormField';
 import AdminLayout from '@/layouts/AdminLayout';
 import useDocumentUpload from '@/lib/useDocumentUpload';
+import useModuleSync from '@/lib/useModuleSync';
 
 interface TopicProps {
     id: number;
@@ -83,13 +84,6 @@ export default function TopicEditor({
 }) {
     const documentForm = useForm({ document: null as File | null });
     const upload = useDocumentUpload(document_max_bytes);
-    const documentProcessing = document?.status === 'queued' || document?.status === 'processing';
-    const importPoll = usePoll(2000, { only: ['topic', 'document', 'document_categories', 'lesson', 'evaluation', 'questions', 'activity'] }, { autoStart: false });
-    useEffect(() => {
-        if (documentProcessing) importPoll.start();
-        else importPoll.stop();
-        return () => importPoll.stop();
-    }, [documentProcessing, importPoll.start, importPoll.stop]);
     const topicForm = useForm({
         term_id: topic.term_id,
         title: topic.title,
@@ -137,6 +131,9 @@ export default function TopicEditor({
     };
 
     const { auth, flash, errors } = usePage<SharedProps>().props;
+    const moduleSync = useModuleSync(topic.id, !!document?.auto_publish && document.status !== 'failed', () => {
+        router.reload({ only: ['topic', 'document', 'document_categories', 'activity', 'questions', 'evaluation', 'lesson'] });
+    });
     const generation = useContentGeneration(`editor:${auth.user?.id}:${topic.id}`, () => {
         setFindingVideo(false);
         setGeneratingGame(false);
@@ -146,9 +143,6 @@ export default function TopicEditor({
     useEffect(() => {
         if (flash.generation_id) generation.watch(flash.generation_id);
     }, [flash.generation_id, generation.watch]);
-    useEffect(() => {
-        if (document?.generation_id) generation.watch(document.generation_id);
-    }, [document?.generation_id, generation.watch]);
     useEffect(() => {
         if (!generation.busy) {
             setFindingVideo(false);
@@ -191,11 +185,25 @@ export default function TopicEditor({
                 {document && <Card className="lg:col-span-2">
                     <CardTitle>Document lesson</CardTitle>
                     <p className="mt-2 break-words text-sm text-muted">{document.name}</p>
-                    {documentProcessing && <p role="status" className="mt-4 text-sm text-primary-dark">{document.status === 'queued' ? 'Document uploaded. Waiting to process…' : 'Reading your document and preparing the lesson…'} You can leave this page and return later.</p>}
+                    <form className="mt-4 space-y-3 rounded-xl border border-line bg-canvas p-4" onSubmit={(event) => { event.preventDefault(); void moduleSync.start(); }} aria-label="Sync module">
+                        <p className="font-semibold text-ink">Sync module</p>
+                        <p role="status" className="text-sm text-muted">{moduleSync.state?.message ?? 'Read the module and automatically prepare its assessment, games, and related video. No AI is needed.'}</p>
+                        <progress className="h-2 w-full accent-primary" aria-label="Module sync progress" value={moduleSync.state?.progress ?? 0} max={100} />
+                        <div className="flex flex-wrap items-center gap-3">
+                            <Button type="submit" loading={moduleSync.busy} disabled={upload.busy}>{moduleSync.error ? 'Retry sync' : moduleSync.state?.status === 'completed' ? 'Check sync status' : 'Sync module'}</Button>
+                            {moduleSync.busy && <Button type="button" variant="secondary" onClick={moduleSync.pause}>Pause sync</Button>}
+                            <span className="text-sm tabular-nums text-muted">{moduleSync.state?.progress ?? 0}% complete</span>
+                        </div>
+                        {moduleSync.error && <p role="alert" className="text-sm text-red-700">{moduleSync.error}</p>}
+                        {moduleSync.state?.video_status === 'ready' && <p className="text-sm text-primary-dark">Related YouTube video ready.</p>}
+                        {moduleSync.state?.video_status === 'unavailable' && <p className="text-sm text-muted">The lesson and activities are ready. No suitable YouTube video was found; you can retry video search below.</p>}
+                        <p className="text-xs text-muted">Keep this page open while syncing. You can pause and return later; completed steps are saved.</p>
+                        <div className="max-h-64 space-y-2 overflow-y-auto">{moduleSync.state?.categories.map((category, index) => <div key={category.id} className="flex flex-wrap justify-between gap-2 border-t border-line pt-2 text-sm"><span className="font-medium text-ink">{index + 1}. {category.title}</span><span className="text-muted">Assessment: {category.questions}/{category.required} · Game: {category.game_ready ? 'Ready' : 'Pending'}</span></div>)}</div>
+                    </form>
                     {document.error && <p role="alert" className="mt-4 text-sm text-red-700">{document.error}</p>}
                     {document.status === 'ready' && <>
                         <p className="mt-3 text-sm text-muted">{document.auto_publish ? 'This module will publish automatically when every category has its lesson, assessment, and minigame ready. ' : topic.status === 'published' ? 'This module is ready for students. ' : 'This module is currently unpublished. '}Students must complete all three; the term exam is generated automatically once their entire section completes every topic.</p>
-                        {document_categories.length > 1 && <div className="mt-3 flex flex-wrap gap-2" aria-label="Document categories">{document_categories.map((category) => <Link key={category.id} href={`/admin/topics/${category.id}/edit`} className="rounded-lg border border-line px-3 py-2 text-sm text-primary-dark" aria-current={category.id === topic.id ? 'page' : undefined}>{category.title} · {category.status}</Link>)}</div>}
+                        {document_categories.length > 1 && <div className="mt-3 flex max-h-48 flex-wrap gap-2 overflow-y-auto" aria-label="Document categories">{document_categories.map((category, index) => <Link key={category.id} href={`/admin/topics/${category.id}/edit`} className="rounded-lg border border-line px-3 py-2 text-sm text-primary-dark" aria-current={category.id === topic.id ? 'page' : undefined}>{index + 1}. {category.title} · {category.status}</Link>)}</div>}
                         {errors.status && <p role="alert" className="mt-3 text-sm text-red-700">{errors.status}</p>}
                         <div className="mt-4 flex flex-wrap items-center gap-3">
                             {!document.auto_publish && <Button type="button" onClick={() => router.patch(`/admin/topics/${topic.id}/status`, { status: topic.status === 'published' ? 'draft' : 'published' }, { preserveScroll: true })}>
@@ -213,13 +221,13 @@ export default function TopicEditor({
                         const id = await upload.upload(documentForm.data.document);
                         if (!id) return;
                         documentForm.transform(() => ({ upload_id: id }));
-                        documentForm.post(`/admin/topics/${topic.id}/document`, { preserveScroll: true, onSuccess: () => documentForm.reset() });
+                        documentForm.post(`/admin/topics/${topic.id}/document`, { preserveScroll: true, onSuccess: () => { documentForm.reset(); void moduleSync.start(); } });
                     }}>
-                        <Input label="Replace lesson document" type="file" accept={document_formats.map((format) => `.${format}`).join(',')} onChange={(event) => documentForm.setData('document', event.target.files?.[0] ?? null)} error={upload.error ?? documentForm.errors.document} disabled={documentProcessing || generation.busy || upload.busy || documentForm.processing} />
+                        <Input label="Replace lesson document" type="file" accept={document_formats.map((format) => `.${format}`).join(',')} onChange={(event) => documentForm.setData('document', event.target.files?.[0] ?? null)} error={upload.error ?? documentForm.errors.document} disabled={moduleSync.busy || generation.busy || upload.busy || documentForm.processing} />
                         <p className="text-xs text-muted">Upload a new {document_formats.map((format) => format.toUpperCase()).join(', ')} document (up to 5 GB) from the first category. This replaces all its categories with drafts and students must complete the new lessons.</p>
                         {upload.progress !== null && <p role="status" className="text-sm text-muted">Uploading: {upload.progress}%</p>}
                         {upload.busy && <Button type="button" variant="secondary" onClick={upload.cancel}>Cancel upload</Button>}
-                        <Button type="submit" loading={documentForm.processing || upload.busy} disabled={!documentForm.data.document || documentProcessing || generation.busy}>Upload replacement</Button>
+                        <Button type="submit" loading={documentForm.processing || upload.busy} disabled={!documentForm.data.document || moduleSync.busy || generation.busy}>Upload replacement</Button>
                     </form>}
                 </Card>}
                 {!document && <><Card>
