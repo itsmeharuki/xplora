@@ -8,7 +8,7 @@ import puppeteer from 'puppeteer-core';
 const fixturesDirectory = mkdtempSync(join(tmpdir(), 'xplora-navigation-'));
 let browser;
 try {
-    const backend = spawnSync('php artisan test --compact tests/Feature/NavigationTest.php', {
+    const backend = spawnSync('php artisan test --compact tests/Feature/NavigationTest.php tests/Unit/PublicEntrypointTest.php', {
         env: { ...process.env, NAVIGATION_FIXTURES_DIR: fixturesDirectory }, encoding: 'utf8', shell: true,
     });
     process.stdout.write(backend.stdout ?? '');

@@ -108,7 +108,7 @@ for source_path in "$release_path/public/"*; do
         ln -s "$shared_path/storage/app/public" "$target_path"
     elif [[ "$asset_name" == index.php ]]; then
         staged_index="$public_path/index.php-$release_id"
-        printf '%s\n' '<?php' '' "require __DIR__.'/../xplora/current/public/index.php';" > "$staged_index"
+        cp "$release_path/index.php" "$staged_index"
         chmod 644 "$staged_index"
         "$php_bin" -l "$staged_index"
         mv -f "$staged_index" "$target_path"
@@ -137,17 +137,7 @@ for retained_assets in "$app_path/releases/"*/public/build/assets; do
 done
 
 # Protect files left by an earlier hPanel Git checkout in public_html.
-cat > "$public_path/.htaccess-$release_id" <<'HTACCESS'
-DirectoryIndex index.php
-<FilesMatch "^(\.|artisan$|composer\.|package(-lock)?\.json$|.*\.(sql|sh|ya?ml)$)">
-    Require all denied
-</FilesMatch>
-<IfModule mod_rewrite.c>
-    RewriteRule ^(?:app|bootstrap|config|database|resources|routes|vendor|tests|scripts|public)(?:/|$) - [F,L,NC]
-    RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
-</IfModule>
-HTACCESS
-cat "$release_path/public/.htaccess" >> "$public_path/.htaccess-$release_id"
+cp "$release_path/.htaccess" "$public_path/.htaccess-$release_id"
 chmod 644 "$public_path/.htaccess-$release_id"
 mv -f "$public_path/.htaccess-$release_id" "$public_path/.htaccess"
 
