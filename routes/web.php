@@ -158,6 +158,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
 
     Route::get('/topics', [AdminTopicController::class, 'index'])->name('topics.index');
     Route::post('/topics', [AdminTopicController::class, 'store'])->name('topics.store');
+    Route::post('/topics/{topic}/document', [AdminTopicController::class, 'document'])->name('topics.document');
     Route::get('/topics/{topic}/edit', [AdminTopicController::class, 'edit'])->name('topics.edit');
     Route::put('/topics/{topic}', [AdminTopicController::class, 'update'])->name('topics.update');
     Route::patch('/topics/{topic}/status', [AdminTopicController::class, 'status'])->name('topics.status');

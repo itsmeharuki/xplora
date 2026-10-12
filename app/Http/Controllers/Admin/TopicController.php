@@ -9,10 +9,18 @@ use App\Actions\StartContentGeneration;
 use App\Enums\ContentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveTopicRequest;
+use App\Http\Requests\Admin\UploadTopicDocumentRequest;
+use App\Jobs\ImportTopicDocument;
 use App\Models\Term;
 use App\Models\Topic;
+use App\Services\Documents\DocumentTextExtractor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,6 +47,7 @@ class TopicController extends Controller
             ->withQueryString();
 
         return Inertia::render('Admin/Topics', [
+            'document_formats' => DocumentTextExtractor::extensions(),
             'topics' => collect($topics->items())->map(fn (Topic $topic) => [
                 'id' => $topic->id,
                 'title' => $topic->title,
@@ -47,6 +56,7 @@ class TopicController extends Controller
                 'status' => $topic->status->value,
                 'term' => $topic->term?->name,
                 'term_id' => $topic->term_id,
+                'document' => $topic->document ? collect($topic->document)->only(['name', 'status', 'error', 'generation_id'])->all() : null,
                 'questions' => $topic->questions()->count(),
             ]),
             'terms' => Term::orderBy('order')->get(['id', 'name']),
@@ -65,29 +75,63 @@ class TopicController extends Controller
     /**
      * Create a topic.
      */
-    public function store(SaveTopicRequest $request, RecordAuditLog $audit, GenerateTopicEvaluation $generateEvaluation, GenerateTermAssessment $generateAssessment): RedirectResponse
+    public function store(UploadTopicDocumentRequest $request, RecordAuditLog $audit): RedirectResponse
     {
-        $topic = Topic::create([
-            ...$request->validated(),
-            'slug' => $this->uniqueSlug($request->slug(), (int) $request->validated('term_id')),
-        ]);
+        $file = $request->file('document');
+        $title = mb_substr(trim(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)), 0, 120) ?: 'Uploaded lesson';
+        $termId = (int) $request->validated('term_id');
+        $topic = DB::transaction(function () use ($request, $title, $termId): Topic {
+            $topic = Topic::create([
+                'term_id' => $termId, 'title' => $title,
+                'slug' => $this->uniqueSlug(Str::slug($title), $termId),
+                'estimated_minutes' => 1, 'order' => (int) Topic::where('term_id', $termId)->max('order') + 1,
+                'status' => ContentStatus::Draft,
+            ]);
+            $this->queueDocument($request, $topic);
 
-        if ($request->boolean('background')) {
-            $id = app(StartContentGeneration::class)->handle($request->user(), 'topic', $topic->id, ['prepare_exam' => true]);
-            $audit->handle($request->user(), 'topic.created', 'topic', $topic->id, ['title' => $topic->title]);
-
-            return redirect()->route('admin.topics.edit', $topic)->with('success', 'Topic created. Its quiz is being prepared.')->with('generation_id', $id);
-        }
-        $evaluation = $generateEvaluation->handle($topic);
-        $generateAssessment->handle($topic->term);
-
+            return $topic;
+        });
         $audit->handle($request->user(), 'topic.created', 'topic', $topic->id, ['title' => $topic->title]);
 
-        return redirect()
-            ->route('admin.topics.edit', $topic)
-            ->with('success', $evaluation !== null
-                ? 'Topic created with an automatic '.$evaluation->questions()->count().' question evaluation.'
-                : 'Topic created. Automatic evaluation generation will retry when you save the topic or lesson.');
+        return redirect()->route('admin.topics.edit', $topic)->with('success', 'Document uploaded. Your lesson will be ready to review before publishing. Games and quiz questions will be prepared in the background.');
+    }
+
+    public function document(UploadTopicDocumentRequest $request, Topic $topic, RecordAuditLog $audit): RedirectResponse
+    {
+        $this->queueDocument($request, $topic);
+        $audit->handle($request->user(), 'topic.document.uploaded', 'topic', $topic->id);
+
+        return back()->with('success', 'Document uploaded. Review the new lesson and publish when ready.');
+    }
+
+    private function queueDocument(UploadTopicDocumentRequest $request, Topic $topic): void
+    {
+        $file = $request->file('document');
+        $path = $file->store('topic-documents', 'local');
+        if (! is_string($path)) {
+            throw ValidationException::withMessages(['document' => 'The document could not be saved. Please retry the upload.']);
+        }
+        try {
+            DB::transaction(function () use ($request, $topic, $file, $path): void {
+                $locked = Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
+                $generationId = $locked->document['generation_id'] ?? null;
+                if (in_array($locked->document['status'] ?? null, ['queued', 'processing'], true)
+                    || ($generationId && in_array(Cache::get('generation:'.$generationId)['status'] ?? null, ['queued', 'running'], true))) {
+                    throw ValidationException::withMessages(['document' => 'Wait for the current document and content preparation to finish before uploading another document.']);
+                }
+                $locked->update(['status' => ContentStatus::Draft, 'document' => [
+                    'path' => $path, 'name' => mb_substr($file->getClientOriginalName(), 0, 255),
+                    'extension' => strtolower($file->getClientOriginalExtension()), 'status' => 'queued', 'error' => null,
+                ]]);
+                $locked->lesson?->update(['status' => ContentStatus::Draft]);
+                $locked->evaluations()->update(['status' => ContentStatus::Draft]);
+                $locked->activities()->update(['status' => ContentStatus::Draft]);
+                ImportTopicDocument::dispatch($locked->id, $request->user()->id, $path)->afterCommit();
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($path);
+            throw $exception;
+        }
     }
 
     /**
@@ -101,13 +145,14 @@ class TopicController extends Controller
 
         $evaluation = $topic->evaluations()->orderBy('id')->first() ?? $topic->evaluations()->create([
             'title' => $topic->title.' evaluation', 'passing_score' => 60,
-            'status' => ContentStatus::Published->value,
+            'status' => $topic->document !== null ? ContentStatus::Draft : ContentStatus::Published,
         ]);
 
         $attachedIds = $evaluation->evaluationQuestions()->pluck('question_id')->all();
         $editorQuestions = $topic->questions->merge($evaluation->questions()->with('choices')->get())->unique('id')->values();
 
         return Inertia::render('Admin/TopicEditor', [
+            'document_formats' => DocumentTextExtractor::extensions(),
             'topic' => [
                 'id' => $topic->id,
                 'title' => $topic->title,
@@ -119,6 +164,7 @@ class TopicController extends Controller
                 'status' => $topic->status->value,
                 'term_id' => $topic->term_id,
             ],
+            'document' => $topic->document ? collect($topic->document)->only(['name', 'status', 'error', 'generation_id'])->all() : null,
             'terms' => Term::orderBy('order')->get(['id', 'name']),
             'lesson' => $topic->lesson ? [
                 'id' => $topic->lesson->id,
@@ -187,6 +233,9 @@ class TopicController extends Controller
      */
     public function update(SaveTopicRequest $request, Topic $topic, RecordAuditLog $audit, GenerateTopicEvaluation $generateEvaluation, GenerateTermAssessment $generateAssessment): RedirectResponse
     {
+        if ($topic->document !== null) {
+            throw ValidationException::withMessages(['title' => 'This topic uses a document lesson. Upload a replacement document to change its content.']);
+        }
         $topic->fill($request->validated());
 
         if ($topic->isDirty('title')) {
@@ -222,14 +271,29 @@ class TopicController extends Controller
             'status' => ['required', 'in:draft,published,archived'],
         ]);
 
+        if ($validated['status'] === 'published' && $topic->document !== null && ($topic->document['status'] ?? null) !== 'ready') {
+            throw ValidationException::withMessages(['status' => 'Wait for the document lesson to finish processing before publishing.']);
+        }
+
         $topic->update(['status' => $validated['status']]);
         $topic->lesson?->update(['status' => $validated['status']]);
         // The lesson's video is shown to students only when published, so it
         // must follow the topic's status — otherwise publishing hides the clip.
         $topic->lesson?->videos()->update(['status' => $validated['status']]);
-        $topic->evaluations()->where('generator', 'ai')->update(['status' => $validated['status']]);
-        $generateEvaluation->handle($topic);
-        $generateAssessment->handle($topic->term);
+        $evaluations = $topic->evaluations()->where('generator', 'ai');
+        if ($topic->document !== null && $validated['status'] === 'published') {
+            $evaluations->where('source_hash', GenerateTopicEvaluation::sourceHash($topic));
+        }
+        $evaluations->update(['status' => $validated['status']]);
+        $activities = $topic->activities();
+        if ($topic->document !== null && $validated['status'] === 'published') {
+            $activities->where('configuration->source_hash', GenerateTopicEvaluation::sourceHash($topic));
+        }
+        $activities->update(['status' => $validated['status']]);
+        if ($topic->document === null) {
+            $generateEvaluation->handle($topic);
+            $generateAssessment->handle($topic->term);
+        }
 
         $audit->handle(
             $request->user(),

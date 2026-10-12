@@ -44,7 +44,10 @@ class TopicQuestionGenerator
             'multiple_choice needs "choices": [four distinct strings] and "answer": zero-based integer index 0-3.',
             'Every question needs a correct answer and a clear explanation.',
         ]);
-        $reference = mb_substr(json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 0, 30000);
+        $reference = json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        if ($topic->document === null) {
+            $reference = mb_substr($reference, 0, 30000);
+        }
         $reference .= "\nVariation seed: ".Str::uuid();
         $previous = $topic->evaluations()->first()?->questions()->pluck('prompt')->all() ?? [];
         $previousKeys = array_map(fn (string $prompt): string => mb_strtolower(trim($prompt)), $previous);

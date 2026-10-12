@@ -61,7 +61,7 @@ class AutomaticTopicEvaluationTest extends TestCase
         ];
     }
 
-    public function test_creating_a_topic_automatically_creates_twenty_questions_and_a_term_assessment_without_a_lesson(): void
+    public function test_saving_an_existing_manual_topic_creates_twenty_questions_and_a_term_assessment_without_a_lesson(): void
     {
         Http::fake(['ai.example.test/*' => fn ($request) => Http::response($this->response(
             str_contains($request['messages'][0]['content'], 'FINAL EXAM')
@@ -71,7 +71,8 @@ class AutomaticTopicEvaluationTest extends TestCase
         $term = $this->makeTerm();
         $this->actingAs(User::factory()->contentAdmin()->create());
 
-        $this->post('/admin/topics', $this->topicPayload($term->id))->assertRedirect()->assertSessionHas('success');
+        $existing = $this->makeTopic($term, $this->topicPayload($term->id));
+        $this->put('/admin/topics/'.$existing->id, $this->topicPayload($term->id))->assertRedirect()->assertSessionHas('success');
 
         $topic = Topic::sole();
         $evaluation = $topic->evaluations()->sole();
@@ -159,7 +160,8 @@ class AutomaticTopicEvaluationTest extends TestCase
         }]);
         $term = $this->makeTerm();
         $admin = User::factory()->contentAdmin()->create();
-        $this->actingAs($admin)->post('/admin/topics', $this->topicPayload($term->id))->assertRedirect();
+        $existing = $this->makeTopic($term, $this->topicPayload($term->id));
+        $this->actingAs($admin)->put('/admin/topics/'.$existing->id, $this->topicPayload($term->id))->assertRedirect();
         $topic = Topic::sole();
         $evaluation = $topic->evaluations()->sole();
         $manual = $this->makeNumericQuestion($topic, '5', ['prompt' => 'A manually curated question.']);
@@ -195,7 +197,8 @@ class AutomaticTopicEvaluationTest extends TestCase
             ->push($this->response($this->questions()))->pushStatus(503)->pushStatus(503)]);
         $term = $this->makeTerm();
         $admin = User::factory()->contentAdmin()->create();
-        $this->actingAs($admin)->post('/admin/topics', $this->topicPayload($term->id))->assertRedirect();
+        $existing = $this->makeTopic($term, $this->topicPayload($term->id));
+        $this->actingAs($admin)->put('/admin/topics/'.$existing->id, $this->topicPayload($term->id))->assertRedirect();
         $topic = Topic::sole();
         $oldIds = $topic->evaluations()->sole()->questions()->pluck('questions.id')->all();
 
@@ -227,7 +230,8 @@ class AutomaticTopicEvaluationTest extends TestCase
         $term = $this->makeTerm();
         $this->actingAs(User::factory()->contentAdmin()->create());
 
-        $this->post('/admin/topics', $this->topicPayload($term->id))->assertRedirect();
+        $existing = $this->makeTopic($term, $this->topicPayload($term->id));
+        $this->put('/admin/topics/'.$existing->id, $this->topicPayload($term->id))->assertRedirect();
 
         $this->assertDatabaseCount('topics', 1);
         $this->assertDatabaseCount('questions', 0);
@@ -260,7 +264,7 @@ class AutomaticTopicEvaluationTest extends TestCase
         Http::fake(['ai.example.test/*' => Http::response($this->response($this->questions()))]);
         $term = $this->makeTerm();
         $this->actingAs(User::factory()->contentAdmin()->create())
-            ->post('/admin/topics', $this->topicPayload($term->id, 'draft'))->assertRedirect();
+            ->put('/admin/topics/'.$this->makeTopic($term, $this->topicPayload($term->id, 'draft'))->id, $this->topicPayload($term->id, 'draft'))->assertRedirect();
         $topic = Topic::sole();
         $this->assertSame('draft', $topic->evaluations()->sole()->status->value);
 

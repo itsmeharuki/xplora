@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'term_id', 'title', 'slug', 'short_description', 'learning_objective',
-    'estimated_minutes', 'order', 'status',
+    'estimated_minutes', 'order', 'status', 'document',
 ])]
 class Topic extends Model
 {
@@ -22,6 +22,7 @@ class Topic extends Model
             'status' => ContentStatus::class,
             'estimated_minutes' => 'integer',
             'order' => 'integer',
+            'document' => 'array',
         ];
     }
 

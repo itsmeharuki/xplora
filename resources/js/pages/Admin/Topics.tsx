@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
-import { Input, Select, Textarea } from '@/components/ui/FormField';
+import { Input, Select } from '@/components/ui/FormField';
 import Pagination from '@/components/ui/Pagination';
 import SearchBar from '@/components/ui/SearchBar';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -29,20 +29,17 @@ export default function Topics({
     terms,
     filters,
     pagination,
+    document_formats,
 }: {
     topics: TopicRow[];
+    document_formats: string[];
     terms: TermOption[];
     filters: { term?: number | null; search?: string };
     pagination: { current_page: number; last_page: number; total: number };
 }) {
     const createForm = useForm({
         term_id: terms[0]?.id ?? 1,
-        title: '',
-        short_description: '',
-        learning_objective: '',
-        estimated_minutes: 12,
-        order: 1,
-        status: 'draft',
+        document: null as File | null,
     });
 
     const [search, setSearch] = useState(filters.search ?? '');
@@ -182,12 +179,12 @@ export default function Topics({
                 </div>
 
                 <Card className="h-fit">
-                    <CardTitle>Add a topic</CardTitle>
+                    <CardTitle>Upload a lesson</CardTitle>
+                    <p className="mt-2 text-sm text-muted">One document becomes one topic. Its text becomes the student lesson, with practice games and a topic quiz prepared in the background.</p>
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
-                            createForm.transform((data) => ({ ...data, background: true }));
-                            createForm.post('/admin/topics', { preserveScroll: true });
+                            createForm.post('/admin/topics', { preserveScroll: true, forceFormData: true });
                         }}
                         className="mt-4 space-y-4"
                         noValidate
@@ -205,52 +202,16 @@ export default function Topics({
                             ))}
                         </Select>
                         <Input
-                            label="Title"
-                            placeholder="Quadratic Equations"
-                            value={createForm.data.title}
-                            onChange={(event) => createForm.setData('title', event.target.value)}
-                            error={createForm.errors.title}
+                            label="Lesson document"
+                            type="file"
+                            accept={document_formats.map((format) => `.${format}`).join(',')}
+                            onChange={(event) => createForm.setData('document', event.target.files?.[0] ?? null)}
+                            error={createForm.errors.document}
                         />
-                        <Textarea
-                            label="Short description"
-                            value={createForm.data.short_description}
-                            onChange={(event) => createForm.setData('short_description', event.target.value)}
-                            error={createForm.errors.short_description}
-                        />
-                        <Textarea
-                            label="Learning objective"
-                            value={createForm.data.learning_objective}
-                            onChange={(event) => createForm.setData('learning_objective', event.target.value)}
-                            error={createForm.errors.learning_objective}
-                        />
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Input
-                                label="Est. minutes"
-                                type="number"
-                                min={1}
-                                value={createForm.data.estimated_minutes}
-                                onChange={(event) => createForm.setData('estimated_minutes', Number(event.target.value))}
-                                error={createForm.errors.estimated_minutes}
-                            />
-                            <Input
-                                label="Order"
-                                type="number"
-                                min={0}
-                                value={createForm.data.order}
-                                onChange={(event) => createForm.setData('order', Number(event.target.value))}
-                                error={createForm.errors.order}
-                            />
-                        </div>
-                        <Select
-                            label="Status"
-                            value={createForm.data.status}
-                            onChange={(event) => createForm.setData('status', event.target.value)}
-                        >
-                            <option value="draft">Draft</option>
-                            <option value="published">Published</option>
-                        </Select>
-                        <Button type="submit" loading={createForm.processing} block>
-                            Create topic
+                        <p className="text-xs leading-relaxed text-muted">{document_formats.map((format) => format.toUpperCase()).join(', ')} · Up to 10 MB. {document_formats.includes('pdf') && 'Use a searchable PDF; scanned pages need text recognition first. '}The filename becomes the topic title. Review the draft lesson before publishing.</p>
+                        {createForm.progress && <p role="status" className="text-sm text-primary-dark">Uploading: {createForm.progress.percentage}%</p>}
+                        <Button type="submit" loading={createForm.processing} disabled={!createForm.data.document || terms.length === 0} block>
+                            Upload and create topic
                         </Button>
                     </form>
                 </Card>

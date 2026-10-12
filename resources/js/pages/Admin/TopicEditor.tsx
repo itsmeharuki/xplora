@@ -1,5 +1,5 @@
 import { CaretLeft, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage, usePoll } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import GenerationStatus from '@/components/GenerationStatus';
 import useContentGeneration from '@/lib/useContentGeneration';
@@ -41,8 +41,12 @@ export default function TopicEditor({
     activity,
     questions,
     evaluation,
+    document,
+    document_formats,
 }: {
     topic: TopicProps;
+    document_formats: string[];
+    document: { name: string; status: string; error: string | null; generation_id?: string } | null;
     terms: { id: number; name: string }[];
     lesson: {
         id: number;
@@ -72,6 +76,14 @@ export default function TopicEditor({
     questions: QuestionProps[];
     evaluation: { id: number; title: string; passing_score: number; status: string; questions_count: number; generator: string | null; is_current: boolean };
 }) {
+    const documentForm = useForm({ document: null as File | null });
+    const documentProcessing = document?.status === 'queued' || document?.status === 'processing';
+    const importPoll = usePoll(2000, { only: ['topic', 'document', 'lesson', 'evaluation', 'questions', 'activity'] }, { autoStart: false });
+    useEffect(() => {
+        if (documentProcessing) importPoll.start();
+        else importPoll.stop();
+        return () => importPoll.stop();
+    }, [documentProcessing, importPoll.start, importPoll.stop]);
     const topicForm = useForm({
         term_id: topic.term_id,
         title: topic.title,
@@ -123,11 +135,14 @@ export default function TopicEditor({
         setFindingVideo(false);
         setGeneratingGame(false);
         setGeneratingEvaluation(false);
-        router.reload({ only: ['activity', 'questions', 'evaluation', 'lesson'], onSuccess: syncVideo });
+        router.reload({ only: ['topic', 'document', 'activity', 'questions', 'evaluation', 'lesson'], onSuccess: syncVideo });
     });
     useEffect(() => {
         if (flash.generation_id) generation.watch(flash.generation_id);
     }, [flash.generation_id, generation.watch]);
+    useEffect(() => {
+        if (document?.generation_id) generation.watch(document.generation_id);
+    }, [document?.generation_id, generation.watch]);
     useEffect(() => {
         if (!generation.busy) {
             setFindingVideo(false);
@@ -167,7 +182,34 @@ export default function TopicEditor({
             {/* grid-cols-1 keeps the track max-content-proof below lg — an
                 implicit auto track would grow to fit the widest card. */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <Card>
+                {document && <Card className="lg:col-span-2">
+                    <CardTitle>Document lesson</CardTitle>
+                    <p className="mt-2 break-words text-sm text-muted">{document.name}</p>
+                    {documentProcessing && <p role="status" className="mt-4 text-sm text-primary-dark">{document.status === 'queued' ? 'Document uploaded. Waiting to process…' : 'Reading your document and preparing the lesson…'} You can leave this page and return later.</p>}
+                    {document.error && <p role="alert" className="mt-4 text-sm text-red-700">{document.error}</p>}
+                    {document.status === 'ready' && <>
+                        <p className="mt-3 text-sm text-muted">The lesson is ready. Games and quiz questions are prepared separately. Review the text, then publish it for students.</p>
+                        <div className="mt-4 flex flex-wrap items-center gap-3">
+                            <Button type="button" onClick={() => router.patch(`/admin/topics/${topic.id}/status`, { status: topic.status === 'published' ? 'draft' : 'published' }, { preserveScroll: true })}>
+                                {topic.status === 'published' ? 'Unpublish lesson' : 'Publish lesson'}
+                            </Button>
+                            <Badge tone="gray">{topic.estimated_minutes} minute lesson</Badge>
+                        </div>
+                        <div className="mt-5 max-h-96 overflow-y-auto rounded-xl border border-line bg-canvas p-4">
+                            {lesson?.sections.map((section) => <p key={section.id} className="whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{section.body}</p>)}
+                        </div>
+                    </>}
+                    <form className="mt-5 space-y-3" onSubmit={(event) => {
+                        event.preventDefault();
+                        documentForm.post(`/admin/topics/${topic.id}/document`, { forceFormData: true, preserveScroll: true, onSuccess: () => documentForm.reset() });
+                    }}>
+                        <Input label="Replace lesson document" type="file" accept={document_formats.map((format) => `.${format}`).join(',')} onChange={(event) => documentForm.setData('document', event.target.files?.[0] ?? null)} error={documentForm.errors.document} disabled={documentProcessing || generation.busy} />
+                        <p className="text-xs text-muted">Upload a new {document_formats.map((format) => format.toUpperCase()).join(', ')} document (up to 10 MB). The topic becomes a draft while its new lesson is processed.</p>
+                        {documentForm.progress && <p role="status" className="text-sm text-muted">Uploading: {documentForm.progress.percentage}%</p>}
+                        <Button type="submit" loading={documentForm.processing} disabled={!documentForm.data.document || documentProcessing || generation.busy}>Upload replacement</Button>
+                    </form>
+                </Card>}
+                {!document && <><Card>
                     <CardTitle>Topic details</CardTitle>
                     <form
                         onSubmit={(event) => {
@@ -416,7 +458,7 @@ export default function TopicEditor({
                         </Button>
                     </form>
                 </Card>
-
+                </>}
                 <Card>
                     <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-2">

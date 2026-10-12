@@ -48,7 +48,7 @@ class GenerateTopicEvaluation
                 'instructions' => 'Answer all questions about this topic. Read each question carefully.',
             ]);
             $links = [];
-            foreach ($evaluation->questions()->where('assessment_only', false)->get() as $question) {
+            foreach ($currentTopic->document === null ? $evaluation->questions()->where('assessment_only', false)->get() : [] as $question) {
                 $links[$question->id] = ['order' => count($links), 'points' => $question->points];
             }
             foreach ($generated as $data) {

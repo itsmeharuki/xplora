@@ -90,7 +90,9 @@ class GenerateLearningContent implements ShouldQueue
             $message = match ($this->kind) {
                 'activity' => $activity->failureMessage(),
                 'video' => 'No video passed the math and topic relevance checks. You can retry or choose a video manually.',
-                default => $evaluation->failureMessage(),
+                default => ($this->context['document'] ?? false)
+                    ? 'Your document lesson is ready, but its quiz or practice games could not finish. Use the generation buttons to retry.'
+                    : $evaluation->failureMessage(),
             };
             $this->state('failed', $message ?? 'Generation could not finish. Previous content is preserved. Please retry.');
 
@@ -102,15 +104,21 @@ class GenerateLearningContent implements ShouldQueue
     private function prepareLesson(Topic $topic, GenerateTopicActivity $activity, GenerateTopicEvaluation $evaluation, DiscoverLessonVideo $video): ?Evaluation
     {
         $result = $evaluation->handle($topic);
-        if ($result === null) {
+        if ($result === null && ! ($this->context['document'] ?? false)) {
             return null;
         }
         $findVideo = ($this->context['auto_video'] ?? false) && $topic->lesson !== null;
-        $this->state('running', 'Topic quiz ready. Creating practice games and checking their answers…', $findVideo ? 33 : 50);
-        $activity->handle($topic);
+        $this->state('running', $result !== null
+            ? 'Topic quiz ready. Creating practice games and checking their answers…'
+            : 'Quiz generation could not finish. Preparing practice games from the document…', $findVideo ? 33 : 50);
+        $game = $activity->handle($topic, force: (bool) ($this->context['force'] ?? false));
         if ($findVideo) {
             $this->state('running', 'Quiz and practice step finished. Searching for a topic-related math video…', 67);
             $video->handle($topic->lesson);
+        }
+
+        if (($this->context['document'] ?? false) && $game === null) {
+            return null;
         }
 
         return $result;

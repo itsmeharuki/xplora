@@ -2,6 +2,7 @@
 
 namespace App\Services\Games;
 
+use App\Actions\GenerateTopicEvaluation;
 use App\Enums\QuestionType;
 use App\Models\Question;
 use App\Models\Topic;
@@ -20,10 +21,14 @@ class RuleBasedGameGenerator
      */
     public function generate(Topic $topic, int $limit = 6): array
     {
-        $questions = $topic->questions()
-            ->with('choices')
-            ->where('status', 'published')
-            ->get();
+        if ($topic->document !== null) {
+            $evaluation = $topic->evaluations()->first();
+            $questions = $evaluation?->source_hash === GenerateTopicEvaluation::sourceHash($topic)
+                ? $evaluation->questions()->with('choices')->get()
+                : collect();
+        } else {
+            $questions = $topic->questions()->with('choices')->where('status', 'published')->get();
+        }
 
         $rounds = [];
 
@@ -133,7 +138,7 @@ class RuleBasedGameGenerator
      */
     private function fromLesson(Topic $topic): array
     {
-        $lesson = $topic->publishedLesson();
+        $lesson = $topic->document !== null ? $topic->lesson : $topic->publishedLesson();
 
         if ($lesson === null) {
             return [];

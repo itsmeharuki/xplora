@@ -51,6 +51,9 @@ class GenerateTopicActivity
             'generator' => $this->generatorLabel,
             'generated_at' => now()->toIso8601String(),
         ];
+        if ($topic->document !== null) {
+            $configuration['source_hash'] = GenerateTopicEvaluation::sourceHash($topic);
+        }
 
         $payload = [
             'type' => ActivityType::Mixed->value,
@@ -63,7 +66,10 @@ class GenerateTopicActivity
         ];
 
         return DB::transaction(function () use ($topic, $payload, $force): Activity {
-            Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
+            $currentTopic = Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
+            if ($currentTopic->document !== null) {
+                $payload['status'] = $currentTopic->status;
+            }
             $existing = $topic->activities()->orderBy('order')->first();
             if ($existing !== null && ! $force && $existing->rounds() !== []) {
                 return $existing;
@@ -165,12 +171,14 @@ class GenerateTopicActivity
             $lines[] = 'Lesson — '.($section['title'] ?? 'Section').': '.mb_substr($section['body'] ?? '', 0, 5000);
         }
 
-        foreach ($topic->questions as $question) {
+        foreach ($topic->document === null ? $topic->questions : [] as $question) {
             $lines[] = 'Question: '.$question->prompt
                 .($question->correct_answer ? ' (answer: '.$question->correct_answer.')' : '');
         }
 
-        return mb_substr(implode("\n", $lines), 0, 30000);
+        $digest = implode("\n", $lines);
+
+        return $topic->document !== null ? $digest : mb_substr($digest, 0, 30000);
     }
 
     /**

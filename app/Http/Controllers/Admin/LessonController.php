@@ -34,6 +34,9 @@ class LessonController extends Controller
         GenerateTermAssessment $generateAssessment,
         GenerateTopicEvaluation $generateEvaluation,
     ): RedirectResponse {
+        if ($topic->document !== null) {
+            throw ValidationException::withMessages(['title' => 'This lesson comes from an uploaded document. Upload a replacement document to change it.']);
+        }
         $validated = $request->validated();
 
         // No manual URL, and auto-fetch not switched off → search YouTube later.
