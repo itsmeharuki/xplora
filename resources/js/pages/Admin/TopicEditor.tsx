@@ -1,9 +1,10 @@
-import { CaretLeft, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import GenerationStatus from '@/components/GenerationStatus';
 import QuestionPreview from '@/components/QuestionPreview';
 import Pagination from '@/components/ui/Pagination';
+import ExpandableText from '@/components/ui/ExpandableText';
 import useContentGeneration from '@/lib/useContentGeneration';
 import type { SharedProps } from '@/types';
 import Badge from '@/components/ui/Badge';
@@ -36,6 +37,31 @@ interface QuestionProps {
     correct_answer: string | null;
     in_evaluation: boolean;
     choices: { id: number; label: string; value: string; is_correct: boolean }[];
+}
+
+const editorSections = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'lesson', label: 'Lesson' },
+    { id: 'practice', label: 'Practice game' },
+    { id: 'assessment', label: 'Assessment' },
+] as const;
+
+type EditorSection = typeof editorSections[number]['id'];
+
+function TopicPageNavigation({ current, onPage, footer = false }: {
+    current: number;
+    onPage: (index: number) => void;
+    footer?: boolean;
+}) {
+    return (
+        <nav aria-label={footer ? 'Topic editor pages footer' : 'Topic editor pages'} className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted" aria-live={footer ? undefined : 'polite'}>Step <span className="font-semibold tabular-nums text-ink">{current + 1} of {editorSections.length}</span> · {editorSections[current].label}</p>
+            <div className="flex w-full gap-2 sm:w-auto">
+                <Button variant="secondary" disabled={current === 0} onClick={() => onPage(current - 1)} className="flex-1 sm:flex-none"><CaretLeft size={16} aria-hidden="true" /> Previous</Button>
+                <Button disabled={current === editorSections.length - 1} onClick={() => onPage(current + 1)} className="flex-1 sm:flex-none">Next <CaretRight size={16} aria-hidden="true" /></Button>
+            </div>
+        </nav>
+    );
 }
 
 export default function TopicEditor({
@@ -112,7 +138,22 @@ export default function TopicEditor({
 
     const [findingVideo, setFindingVideo] = useState(false);
     const [generatingGame, setGeneratingGame] = useState(false);
-    const [activeSection, setActiveSection] = useState('overview');
+    const [activeSection, setActiveSection] = useState<EditorSection>('overview');
+    const workspaceHeading = useRef<HTMLHeadingElement>(null);
+    const focusNextSection = useRef(false);
+    const currentSection = editorSections.findIndex((section) => section.id === activeSection);
+    const changeSection = (index: number) => {
+        const section = editorSections[index];
+        if (!section || section.id === activeSection) return;
+        focusNextSection.current = true;
+        setActiveSection(section.id);
+    };
+    useEffect(() => {
+        if (!focusNextSection.current) return;
+        focusNextSection.current = false;
+        workspaceHeading.current?.focus({ preventScroll: true });
+        workspaceHeading.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }, [activeSection]);
     const [gamePage, setGamePage] = useState(1);
     const [categoryPage, setCategoryPage] = useState(1);
     const quizQuestions = questions.filter((question) => question.in_evaluation);
@@ -182,13 +223,14 @@ export default function TopicEditor({
 
             <div className="mb-6 rounded-2xl border border-line bg-white p-5 sm:p-6">
                 <p className="text-xs font-semibold uppercase tracking-wider text-primary-dark">Topic workspace</p>
-                <h2 className="mt-2 text-xl font-semibold text-ink [overflow-wrap:anywhere]">{topic.title}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted">Review your lesson, practice game, and automatic quiz in separate sections.</p>
+                <h2 ref={workspaceHeading} tabIndex={-1} className="mt-2 scroll-mt-24 rounded text-xl font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary [overflow-wrap:anywhere]">{topic.title}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-muted">Use Previous and Next to review one section at a time, or jump directly to a section below.</p>
                 <nav aria-label="Topic sections" className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                    {[['overview', 'Overview'], ['lesson', 'Lesson'], ['practice', 'Practice game'], ['assessment', 'Assessment']].map(([value, label]) => (
-                        <button key={value} type="button" aria-pressed={activeSection === value} aria-controls={`topic-${value}`} onClick={() => setActiveSection(value)} className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${activeSection === value ? 'bg-primary-dark text-white' : 'bg-canvas text-muted hover:bg-primary-light hover:text-primary-dark'}`}>{label}</button>
+                    {editorSections.map((section, index) => (
+                        <button key={section.id} type="button" aria-pressed={activeSection === section.id} aria-controls={`topic-${section.id}`} onClick={() => changeSection(index)} className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${activeSection === section.id ? 'bg-primary-dark text-white' : 'bg-canvas text-muted hover:bg-primary-light hover:text-primary-dark'}`}>{index + 1}. {section.label}</button>
                     ))}
                 </nav>
+                <div className="mt-5 border-t border-line pt-4"><TopicPageNavigation current={currentSection} onPage={changeSection} /></div>
             </div>
             {activeSection !== 'overview' && moduleSync.busy && <p role="status" className="mb-4 rounded-xl bg-primary-light p-4 text-sm text-primary-dark">Module sync in progress: {moduleSync.state?.progress ?? 0}%. Open Overview to check progress or pause.</p>}
             {activeSection !== 'overview' && moduleSync.error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{moduleSync.error} Open Overview to retry sync.</p>}
@@ -503,11 +545,11 @@ export default function TopicEditor({
                 {document && <Card id="topic-lesson" hidden={activeSection !== 'lesson'}>
                     <CardTitle>Lesson preview</CardTitle>
                     <p className="mt-2 text-sm text-muted">Content extracted from your module. Expand a section to review it.</p>
-                    {lesson?.introduction && <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink [overflow-wrap:anywhere]">{lesson.introduction}</p>}
+                    {lesson?.introduction && <ExpandableText className="mt-4" text={lesson.introduction} label="lesson introduction" textClassName="text-ink" />}
                     <div className="mt-5 space-y-3">
                         {lesson?.sections.map((section, index) => <details key={section.id} className="rounded-xl border border-line p-4" open={lesson.sections.length === 1}>
                             <summary className="cursor-pointer text-sm font-semibold text-ink [overflow-wrap:anywhere]">{section.title || `Section ${index + 1}`}</summary>
-                            <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-ink [overflow-wrap:anywhere]">{section.body}</p>
+                            <ExpandableText className="mt-4" text={section.body} label={section.title || `section ${index + 1}`} textClassName="leading-7 text-ink" />
                         </details>)}
                         {!lesson?.sections.length && <p className="rounded-xl bg-canvas p-4 text-sm text-muted">Your lesson will appear here after the module is synced.</p>}
                     </div>
@@ -547,8 +589,8 @@ export default function TopicEditor({
                                 {activity.rounds.slice((currentGamePage - 1) * 5, currentGamePage * 5).map((round, index) => (
                                     <li key={`${activity.id}-${currentGamePage}-${index}`} className="rounded-xl border border-line p-4 text-sm">
                                         <p className="mb-2 text-xs font-semibold text-muted">Round {(currentGamePage - 1) * 5 + index + 1} · {round.type.replaceAll('_', ' ')}</p>
-                                        <p className="font-semibold leading-relaxed text-ink [overflow-wrap:anywhere]">{round.prompt}</p>
-                                        <details className="mt-3"><summary className="w-fit cursor-pointer font-semibold text-primary-dark">View answer</summary><p className="mt-2 rounded-lg bg-primary-light p-3 text-primary-dark [overflow-wrap:anywhere]">{String(round.answer)}</p></details>
+                                        <ExpandableText text={round.prompt} label="practice prompt" textClassName="font-semibold text-ink" />
+                                        <details className="mt-3"><summary className="w-fit cursor-pointer font-semibold text-primary-dark">View answer</summary><ExpandableText className="mt-2 rounded-lg bg-primary-light p-3" text={String(round.answer)} label="practice answer" textClassName="text-primary-dark" /></details>
                                     </li>
                                 ))}
                             </ol>
@@ -581,6 +623,7 @@ export default function TopicEditor({
                     </div>
                 </Card>
             </div>
+            <div className="mt-6 rounded-2xl border border-line bg-white p-4 sm:p-5"><TopicPageNavigation current={currentSection} onPage={changeSection} footer /></div>
         </AdminLayout>
     );
 }

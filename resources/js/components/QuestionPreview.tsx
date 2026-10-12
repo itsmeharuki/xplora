@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Pagination from '@/components/ui/Pagination';
+import ExpandableText from '@/components/ui/ExpandableText';
 
 interface PreviewQuestion {
     id: number;
@@ -33,15 +34,15 @@ export default function QuestionPreview({ questions }: { questions: PreviewQuest
                                         {question.type && <Badge tone="gray">{question.type.replaceAll('_', ' ')}</Badge>}
                                         {question.points !== undefined && <span className="text-xs text-muted">{question.points} {question.points === 1 ? 'point' : 'points'}</span>}
                                     </div>
-                                    <p className="whitespace-pre-wrap text-sm font-semibold leading-relaxed text-ink [overflow-wrap:anywhere]">{question.prompt}</p>
+                                    <ExpandableText text={question.prompt} label={`question ${offset + index + 1}`} textClassName="font-semibold text-ink" />
                                     {!!question.choices?.length && <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                                        {question.choices.map((choice) => <li key={choice.id} className="rounded-lg bg-canvas px-3 py-2 text-sm text-muted [overflow-wrap:anywhere]">{choice.label}</li>)}
+                                        {question.choices.map((choice) => <li key={choice.id} className="min-w-0 rounded-lg bg-canvas px-3 py-2"><ExpandableText text={choice.label} label="choice" textClassName="text-muted" /></li>)}
                                     </ul>}
                                     <details className="mt-3 text-sm">
                                         <summary className="w-fit cursor-pointer rounded font-semibold text-primary-dark focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">View answer & explanation</summary>
                                         <div className="mt-3 space-y-2 rounded-lg bg-primary-light p-3 [overflow-wrap:anywhere]">
-                                            <p className="font-semibold text-primary-dark">Answer: {question.answer ?? 'Not available'}</p>
-                                            {question.explanation && <p className="whitespace-pre-wrap leading-relaxed text-ink">{question.explanation}</p>}
+                                            <ExpandableText text={`Answer: ${question.answer ?? 'Not available'}`} label="answer" textClassName="font-semibold text-primary-dark" />
+                                            {question.explanation && <ExpandableText text={question.explanation} label="explanation" textClassName="text-ink" />}
                                         </div>
                                     </details>
                                 </div>

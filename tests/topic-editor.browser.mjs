@@ -11,10 +11,10 @@ const shared = {
     auth: { user: { id: 1, username: 'editor-tester', display_name: 'Editor Tester', role: 'content_admin', role_label: 'Content admin', can_manage_content: true, can_manage_system: false } },
 };
 const questions = Array.from({ length: 53 }, (_, index) => ({
-    id: index + 1, prompt: `Question ${index + 1}: Explain the relationship between these algebraic expressions.`,
-    type: 'multiple_choice', points: 1, status: 'published', explanation: 'Use the distributive property to simplify the expression.',
+    id: index + 1, prompt: `Question ${index + 1}: Explain the relationship between these algebraic expressions.` + (index === 0 ? ' Compare each variable and explain your reasoning before choosing an answer.'.repeat(20) : ''),
+    type: 'multiple_choice', points: 1, status: 'published', explanation: 'Use the distributive property to simplify the expression.' + (index === 0 ? ' Combine like terms and verify the result by substitution.'.repeat(20) : ''),
     correct_answer: null, in_evaluation: true,
-    choices: [{ id: index * 2 + 1, label: 'Correct option', value: 'a', is_correct: true }, { id: index * 2 + 2, label: 'Other option', value: 'b', is_correct: false }],
+    choices: [{ id: index * 2 + 1, label: 'Correct option', value: 'a', is_correct: true }, { id: index * 2 + 2, label: 'Other option' + (index === 0 ? ' Compare the coefficients before simplifying.'.repeat(20) : ''), value: 'b', is_correct: false }],
 }));
 let empty = false;
 let manual = false;
@@ -22,10 +22,10 @@ const editor = () => ({ component: 'Admin/TopicEditor', url: '/admin/topics/1/ed
     ...shared,
     topic: { id: 1, title: 'Algebra and linear equations', slug: 'algebra', short_description: null, learning_objective: null, estimated_minutes: 10, order: 1, status: 'published', term_id: 1 },
     terms: [{ id: 1, name: 'Term 1' }],
-    lesson: { id: 1, title: 'Algebra', introduction: 'An introduction to algebra.', status: 'published', video: null,
-        sections: [{ id: 1, title: 'Understanding variables', body: 'A long lesson with an unbroken expression: ' + 'x'.repeat(240) }, { id: 2, title: 'Solving equations', body: 'Solve each equation step by step.' }] },
+    lesson: { id: 1, title: 'Algebra', introduction: 'An introduction to algebra. '.repeat(30), status: 'published', video: null,
+        sections: [{ id: 1, title: 'Understanding variables', body: 'A long lesson with an unbroken expression: ' + 'x'.repeat(240) + '\nUse variables to represent unknown values.\n'.repeat(20) }, { id: 2, title: 'Solving equations', body: 'Solve each equation step by step.' }] },
     activity: empty ? null : { id: 1, title: 'Algebra practice', type: 'mixed', generator: 'source', generated_at: null,
-        rounds: Array.from({ length: 12 }, (_, index) => ({ type: 'multiple_choice', prompt: `Practice ${index + 1}: Simplify this expression.`, options: ['a', 'b'], answer: 'a' })) },
+        rounds: Array.from({ length: 12 }, (_, index) => ({ type: 'multiple_choice', prompt: `Practice ${index + 1}: Simplify this expression.` + (index === 0 ? ' Explain how each step preserves the equality.'.repeat(20) : ''), options: ['a', 'b'], answer: 'a' })) },
     questions: empty ? [{ ...questions[0], in_evaluation: false }] : questions,
     evaluation: { id: 1, title: 'Algebra assessment', passing_score: 60, status: 'published', questions_count: empty ? 0 : 53, generator: 'source', is_current: true },
     document: manual ? null : { name: 'algebra-module.pdf', status: 'ready', error: null, auto_publish: false },
@@ -41,13 +41,17 @@ const browser = await puppeteer.launch({ executablePath: process.env.PUPPETEER_E
 try {
     const page = await browser.newPage();
     const errors = [];
+    let editorRequests = 0;
+    let writeRequests = 0;
     page.on('pageerror', (error) => errors.push(error.message));
     await page.setRequestInterception(true);
     page.on('request', async (request) => {
+        if (request.method() !== 'GET') writeRequests++;
         const url = new URL(request.url());
         if (url.pathname.startsWith('/build/')) {
             await request.respond({ status: 200, contentType: url.pathname.endsWith('.js') ? 'text/javascript' : url.pathname.endsWith('.css') ? 'text/css' : 'font/woff2', body: readFileSync(`public${url.pathname}`) });
         } else if (url.pathname === '/admin/topics/1/edit' || url.pathname === '/admin/assessments') {
+            if (url.pathname === '/admin/topics/1/edit') editorRequests++;
             const fixture = url.pathname === '/admin/assessments' ? exams : editor();
             const data = JSON.stringify(fixture).replace(/</g, '\\u003c');
             await request.respond({ status: 200, contentType: 'text/html', body: `<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/build/${entry.css[0]}"></head><body><script data-page="app" type="application/json">${data}</script><div id="app"></div><script type="module" src="/build/${entry.file}"></script></body></html>` });
@@ -61,27 +65,73 @@ try {
         await page.waitForSelector(`#topic-${value}`, { visible: true });
         assert.equal(await page.$$eval('[id^="topic-"]', (panels) => panels.filter((panel) => !panel.hidden).length), 1, 'Only the selected section should be visible.');
     };
+    const checkReadMore = async (scope, label) => {
+        const selector = `${scope} button[aria-label="Read more ${label}"]`;
+        await page.waitForSelector(selector, { visible: true });
+        const controlledId = await page.$eval(selector, (button) => button.getAttribute('aria-controls'));
+        const height = () => page.evaluate((id) => document.getElementById(id).getBoundingClientRect().height, controlledId);
+        const collapsedHeight = await height();
+        await page.$eval(selector, (button) => button.scrollIntoView({ block: 'center' }));
+        await page.locator(selector).click();
+        assert.ok(await height() > collapsedHeight, 'Read more must reveal the full long text.');
+        const collapse = `${scope} button[aria-label="Show less ${label}"]`;
+        assert.equal(await page.$eval(collapse, (button) => button.getAttribute('aria-expanded')), 'true');
+        await page.focus(collapse);
+        await page.keyboard.press('Enter');
+        await page.waitForSelector(selector, { visible: true });
+        assert.equal(await height(), collapsedHeight, 'Keyboard collapse must restore the compact preview.');
+    };
+    const turnEditorPage = async (direction, expected, footer = false) => {
+        const navigation = footer ? 'Topic editor pages footer' : 'Topic editor pages';
+        const selector = `nav[aria-label="${navigation}"] button:${direction === 'next' ? 'last' : 'first'}-child`;
+        await page.$eval(selector, (button) => button.scrollIntoView({ block: 'center' }));
+        await page.locator(selector).click();
+        await page.waitForSelector(`#topic-${expected}`, { visible: true });
+        assert.equal(await page.$$eval('[id^="topic-"]', (panels) => panels.filter((panel) => !panel.hidden).length), 1);
+        assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('main h2[tabindex="-1"]')), true, 'Changing the editor page must focus its heading.');
+        assert.ok(await page.$eval('main h2[tabindex="-1"]', (heading) => heading.getBoundingClientRect().top >= 0 && heading.getBoundingClientRect().top < innerHeight), 'Next/Previous must return to the top of the workspace.');
+    };
     for (const width of [1440, 390, 320]) {
         await page.setViewport({ width, height: 900 });
         await page.goto('http://xplora.test/admin/topics/1/edit');
         await page.waitForSelector('#topic-overview', { visible: true });
+        const initialRequests = editorRequests;
+        assert.equal(await page.$eval('nav[aria-label="Topic editor pages"] button:first-child', (button) => button.disabled), true);
+        assert.match(await page.$eval('nav[aria-label="Topic editor pages"]', (nav) => nav.innerText), /Step 1 of 4/);
+        await turnEditorPage('next', 'lesson');
+        await turnEditorPage('next', 'practice', true);
+        await turnEditorPage('next', 'assessment', true);
+        assert.match(await page.$eval('nav[aria-label="Topic editor pages"]', (nav) => nav.innerText), /Step 4 of 4/);
+        assert.equal(await page.$eval('nav[aria-label="Topic editor pages"] button:last-child', (button) => button.disabled), true);
+        await turnEditorPage('previous', 'practice', true);
+        await turnEditorPage('previous', 'lesson');
+        await turnEditorPage('previous', 'overview');
+        assert.equal(editorRequests, initialRequests, 'Editor pagination must not reload the page.');
         assert.equal(await page.$$eval('[aria-label="Document categories"] a', (links) => links.length), 6);
         await page.locator('[aria-label="Document categories"] nav button:last-child').click();
         assert.match(await page.$eval('[aria-label="Document categories"]', (node) => node.innerText), /Category 7:/);
         await overflowCheck();
         await clickSection('lesson');
-        await page.click('#topic-lesson summary');
+        await checkReadMore('#topic-lesson', 'lesson introduction');
+        await page.$eval('#topic-lesson summary', (summary) => summary.scrollIntoView({ block: 'center' }));
+        await page.locator('#topic-lesson summary').click();
+        await checkReadMore('#topic-lesson', 'Understanding variables');
         await overflowCheck();
         await clickSection('practice');
+        await checkReadMore('#topic-practice', 'practice prompt');
         assert.equal(await page.$$eval('[aria-label="Practice rounds"] > li', (items) => items.length), 5);
         await page.locator('#topic-practice nav button:last-child').click();
         assert.match(await page.$eval('#topic-practice', (node) => node.innerText), /Practice 6:/);
         await overflowCheck();
         await clickSection('assessment');
+        await checkReadMore('#topic-assessment', 'question 1');
+        await checkReadMore('#topic-assessment', 'choice');
+        assert.equal(await page.$$eval('#topic-assessment li li:first-child button', (buttons) => buttons.length), 0, 'Short choices should not show unnecessary toggles.');
         assert.equal(await page.$$eval('[aria-label="Assessment questions"] > li', (items) => items.length), 5);
         assert.equal(await page.$eval('#topic-assessment details', (node) => node.open), false);
         await page.click('#topic-assessment summary');
         assert.match(await page.$eval('#topic-assessment details', (node) => node.innerText), /Answer: Correct option/);
+        await checkReadMore('#topic-assessment', 'explanation');
         await page.focus('#topic-assessment summary');
         await page.keyboard.press('Space');
         assert.equal(await page.$eval('#topic-assessment details', (node) => node.open), false, 'Answers must also be collapsible with the keyboard.');
@@ -96,6 +146,7 @@ try {
         await page.goto('http://xplora.test/admin/assessments');
         await page.waitForSelector('main details summary');
         await page.click('main details summary');
+        await checkReadMore('main', 'question 1');
         assert.equal(await page.$$eval('[aria-label="Assessment questions"] > li', (items) => items.length), 5);
         await page.locator('main nav[aria-label="Pagination"] button:last-child').click();
         assert.match(await page.$eval('[aria-label="Assessment questions"]', (node) => node.innerText), /Question 6:/);
@@ -111,13 +162,14 @@ try {
     await page.goto('http://xplora.test/admin/topics/1/edit');
     await page.waitForSelector('#topic-overview', { visible: true });
     await page.type('#topic-overview input:not([type="number"])', ' updated');
-    await clickSection('lesson');
-    await clickSection('overview');
+    await turnEditorPage('next', 'lesson');
+    await turnEditorPage('previous', 'overview', true);
     assert.match(await page.$eval('#topic-overview input:not([type="number"])', (input) => input.value), /updated/);
     await clickSection('practice');
     assert.equal(await page.$$eval('#topic-practice button', (buttons) => buttons.some((button) => button.innerText === 'Generate')), true);
     assert.deepEqual(errors, []);
-    console.log('PASS: populated module tabs, quiz/game/category pagination, answer disclosure, empty states, preserved form edits, final exams, and responsive layout at 1440/390/320px.');
+    assert.equal(writeRequests, 0, 'Page navigation must not submit forms or save content.');
+    console.log('PASS: whole-editor Previous/Next and page boundaries, focus/scroll restoration, preserved edits without requests, read-more, quiz/game/category pagination and layout at 1440/390/320px.');
 } finally {
     await browser.close();
 }
