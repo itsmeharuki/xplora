@@ -94,15 +94,31 @@ for source_path in "$release_path/public/"*; do
             cp -an "$target_path/." "$shared_path/storage/app/public/"
         fi
 
-        mv "$target_path" "$backup_path/$asset_name"
+        if [[ "$asset_name" == index.php || ( "$asset_name" == build && -d "$target_path" && ! -L "$target_path" ) ]]; then
+            cp -a "$target_path" "$backup_path/$asset_name"
+        else
+            mv "$target_path" "$backup_path/$asset_name"
+        fi
     fi
 
     if [[ "$asset_name" == storage ]]; then
         ln -s "$shared_path/storage/app/public" "$target_path"
     elif [[ "$asset_name" == index.php ]]; then
-        printf '%s\n' '<?php' '' "require __DIR__.'/../xplora/current/public/index.php';" > "$target_path"
-        chmod 644 "$target_path"
-        "$php_bin" -l "$target_path"
+        staged_index="$public_path/index.php-$release_id"
+        printf '%s\n' '<?php' '' "require __DIR__.'/../xplora/current/public/index.php';" > "$staged_index"
+        chmod 644 "$staged_index"
+        "$php_bin" -l "$staged_index"
+        mv -f "$staged_index" "$target_path"
+    elif [[ "$asset_name" == build ]]; then
+        mkdir -p "$target_path"
+        for build_asset in "$source_path/"*; do
+            if [[ "$(basename "$build_asset")" != manifest.json ]]; then
+                cp -a "$build_asset" "$target_path/"
+            fi
+        done
+        cp "$source_path/manifest.json" "$target_path/manifest.json-$release_id"
+        mv -f "$target_path/manifest.json-$release_id" "$target_path/manifest.json"
+        chmod -R u=rwX,go=rX "$target_path"
     else
         cp -a "$source_path" "$target_path"
         chmod -R u=rwX,go=rX "$target_path"
