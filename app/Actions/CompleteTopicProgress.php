@@ -23,10 +23,11 @@ class CompleteTopicProgress
         }
 
         $rules = config('xplora.completion');
+        $documentLesson = $topic->document !== null;
 
-        $lessonOk = ! $rules['require_lesson'] || $progress->lesson_viewed_at !== null;
+        $lessonOk = (! $documentLesson && ! $rules['require_lesson']) || $progress->lesson_viewed_at !== null;
 
-        $evaluationOk = ! $rules['require_evaluation']
+        $evaluationOk = (! $documentLesson && ! $rules['require_evaluation'])
             || $progress->evaluation_completed_at !== null;
 
         if ($evaluationOk && $rules['evaluation_must_pass']) {
@@ -38,8 +39,7 @@ class CompleteTopicProgress
         }
 
         $hasActivity = $topic->publishedActivity() !== null;
-        $activityOk = ! $rules['require_activity']
-            || ! $hasActivity
+        $activityOk = (! $documentLesson && (! $rules['require_activity'] || ! $hasActivity))
             || $progress->activity_completed_at !== null;
 
         if (! $lessonOk || ! $evaluationOk || ! $activityOk) {

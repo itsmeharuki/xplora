@@ -7,6 +7,7 @@ import { Input, Select } from '@/components/ui/FormField';
 import Pagination from '@/components/ui/Pagination';
 import SearchBar from '@/components/ui/SearchBar';
 import AdminLayout from '@/layouts/AdminLayout';
+import useDocumentUpload from '@/lib/useDocumentUpload';
 
 interface TopicRow {
     id: number;
@@ -30,9 +31,11 @@ export default function Topics({
     filters,
     pagination,
     document_formats,
+    document_max_bytes,
 }: {
     topics: TopicRow[];
     document_formats: string[];
+    document_max_bytes: number;
     terms: TermOption[];
     filters: { term?: number | null; search?: string };
     pagination: { current_page: number; last_page: number; total: number };
@@ -41,6 +44,7 @@ export default function Topics({
         term_id: terms[0]?.id ?? 1,
         document: null as File | null,
     });
+    const upload = useDocumentUpload(document_max_bytes);
 
     const [search, setSearch] = useState(filters.search ?? '');
 
@@ -180,11 +184,15 @@ export default function Topics({
 
                 <Card className="h-fit">
                     <CardTitle>Upload a lesson</CardTitle>
-                    <p className="mt-2 text-sm text-muted">One document becomes one topic. Its text becomes the student lesson, with practice games and a topic quiz prepared in the background.</p>
+                    <p className="mt-2 text-sm text-muted">Your document is read and organized into topic categories. Each category gets a source-based lesson, an extended assessment, and practice minigames.</p>
                     <form
-                        onSubmit={(event) => {
+                        onSubmit={async (event) => {
                             event.preventDefault();
-                            createForm.post('/admin/topics', { preserveScroll: true, forceFormData: true });
+                            if (!createForm.data.document || createForm.processing || upload.busy) return;
+                            const id = await upload.upload(createForm.data.document);
+                            if (!id) return;
+                            createForm.transform((data) => ({ term_id: data.term_id, upload_id: id }));
+                            createForm.post('/admin/topics', { preserveScroll: true });
                         }}
                         className="mt-4 space-y-4"
                         noValidate
@@ -194,6 +202,7 @@ export default function Topics({
                             value={createForm.data.term_id}
                             onChange={(event) => createForm.setData('term_id', Number(event.target.value))}
                             error={createForm.errors.term_id}
+                            disabled={upload.busy || createForm.processing}
                         >
                             {terms.map((term) => (
                                 <option key={term.id} value={term.id}>
@@ -206,12 +215,14 @@ export default function Topics({
                             type="file"
                             accept={document_formats.map((format) => `.${format}`).join(',')}
                             onChange={(event) => createForm.setData('document', event.target.files?.[0] ?? null)}
-                            error={createForm.errors.document}
+                            error={upload.error ?? createForm.errors.document}
+                            disabled={upload.busy || createForm.processing}
                         />
-                        <p className="text-xs leading-relaxed text-muted">{document_formats.map((format) => format.toUpperCase()).join(', ')} · Up to 10 MB. {document_formats.includes('pdf') && 'Use a searchable PDF; scanned pages need text recognition first. '}The filename becomes the topic title. Review the draft lesson before publishing.</p>
-                        {createForm.progress && <p role="status" className="text-sm text-primary-dark">Uploading: {createForm.progress.percentage}%</p>}
-                        <Button type="submit" loading={createForm.processing} disabled={!createForm.data.document || terms.length === 0} block>
-                            Upload and create topic
+                        <p className="text-xs leading-relaxed text-muted">{document_formats.map((format) => format.toUpperCase()).join(', ')} · Up to 5 GB. DOCS files must contain a DOCX Word document. {document_formats.includes('pdf') && 'Use a searchable PDF; scanned pages need text recognition first. '}All categories publish automatically once their lessons, assessments, and games are complete.</p>
+                        {upload.progress !== null && <p role="status" className="text-sm text-primary-dark">Uploading: {upload.progress}%</p>}
+                        {upload.busy && <Button type="button" variant="secondary" onClick={upload.cancel}>Cancel upload</Button>}
+                        <Button type="submit" loading={createForm.processing || upload.busy} disabled={!createForm.data.document || terms.length === 0} block>
+                            Upload and prepare lessons
                         </Button>
                     </form>
                 </Card>

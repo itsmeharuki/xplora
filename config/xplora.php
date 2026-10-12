@@ -2,6 +2,12 @@
 
 return [
 
+    'documents' => [
+        'max_bytes' => 5 * 1024 * 1024 * 1024,
+        'chunk_bytes' => 1024 * 1024,
+        'category_characters' => 20000,
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Video Limits
@@ -66,7 +72,7 @@ return [
     */
 
     'evaluation' => [
-        'questions_per_topic' => (int) env('XPLORA_EVALUATION_QUESTIONS_PER_TOPIC', 20),
+        'questions_per_topic' => (int) env('XPLORA_EVALUATION_QUESTIONS_PER_TOPIC', 50),
         // 0 means unlimited attempts.
         'max_attempts' => (int) env('XPLORA_EVALUATION_MAX_ATTEMPTS', 0),
     ],

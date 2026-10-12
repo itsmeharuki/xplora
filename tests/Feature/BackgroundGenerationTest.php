@@ -7,8 +7,10 @@ use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicActivity;
 use App\Actions\GenerateTopicEvaluation;
 use App\Actions\StartContentGeneration;
+use App\Enums\ContentStatus;
 use App\Jobs\GenerateLearningContent;
 use App\Models\User;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
@@ -19,6 +21,33 @@ class BackgroundGenerationTest extends TestCase
 {
     use BuildsCurriculum;
     use RefreshDatabase;
+
+    public function test_module_generation_retries_temporary_provider_failure_without_publishing_incomplete_content(): void
+    {
+        config()->set([
+            'queue.default' => 'database', 'xplora.ai.enabled' => true, 'xplora.ai.api_key' => 'test-key',
+            'xplora.ai.base_url' => 'https://ai.example.test/v1', 'xplora.ai.max_attempts' => 1,
+        ]);
+        Http::preventStrayRequests();
+        Http::fake(['ai.example.test/*' => Http::response([], 503)]);
+        $admin = User::factory()->contentAdmin()->create();
+        $topic = $this->makeTopic($this->makeTerm(), ['status' => 'draft', 'document' => ['status' => 'ready', 'path' => 'module.txt', 'auto_publish' => true]]);
+        $queueJob = \Mockery::mock(Job::class);
+        $queueJob->shouldReceive('attempts')->andReturn(1);
+        $queueJob->shouldReceive('release')->once()->with(30);
+        $job = new GenerateLearningContent('automatic-retry', $admin->id, 'lesson', $topic->id, ['document' => true]);
+        $job->setJob($queueJob);
+        app()->call([$job, 'handle']);
+        $this->actingAs($admin)->getJson('/generation/automatic-retry')->assertOk()->assertJsonPath('status', 'queued');
+        $this->assertSame(ContentStatus::Draft, $topic->fresh()->status);
+
+        $lastAttempt = \Mockery::mock(Job::class);
+        $lastAttempt->shouldReceive('attempts')->andReturn(4);
+        $lastAttempt->shouldNotReceive('release');
+        $job->setJob($lastAttempt);
+        app()->call([$job, 'handle']);
+        $this->getJson('/generation/automatic-retry')->assertOk()->assertJsonPath('status', 'failed');
+    }
 
     public function test_generation_returns_immediately_deduplicates_requests_and_keeps_status_private(): void
     {

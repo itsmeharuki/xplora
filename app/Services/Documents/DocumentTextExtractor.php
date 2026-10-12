@@ -4,8 +4,11 @@ namespace App\Services\Documents;
 
 use DOMDocument;
 use DOMXPath;
+use Generator;
 use RuntimeException;
+use Smalot\PdfParser\Config;
 use Smalot\PdfParser\Parser;
+use XMLReader;
 use ZipArchive;
 
 class DocumentTextExtractor
@@ -13,14 +16,14 @@ class DocumentTextExtractor
     /** @return list<string> */
     public static function extensions(): array
     {
-        return class_exists(Parser::class) ? ['pdf', 'docx', 'txt'] : ['docx', 'txt'];
+        return class_exists(Parser::class) ? ['pdf', 'docx', 'docs', 'txt'] : ['docx', 'docs', 'txt'];
     }
 
     public function extract(string $path, string $extension): string
     {
         $text = match ($extension) {
             'txt' => file_get_contents($path),
-            'docx' => $this->word($path),
+            'docx', 'docs' => $this->word($path),
             'pdf' => $this->pdf($path),
             default => throw new RuntimeException('This document format is not supported.'),
         };
@@ -32,11 +35,144 @@ class DocumentTextExtractor
         if (mb_strlen($text) < 20) {
             throw new RuntimeException('No readable lesson text was found. Scanned or image-only PDFs need to be converted to searchable text before uploading.');
         }
-        if (mb_strlen($text) > 100000) {
-            throw new RuntimeException('This document is too long for one topic. Split it into documents of up to 100,000 characters and upload each as a separate topic.');
-        }
 
         return $text;
+    }
+
+    /** @return Generator<int, string> */
+    public function chunks(string $path, string $extension): Generator
+    {
+        if ($extension === 'pdf') {
+            foreach (mb_str_split($this->extract($path, $extension), (int) config('xplora.documents.category_characters')) as $chunk) {
+                yield $chunk;
+            }
+
+            return;
+        }
+        $source = in_array($extension, ['docx', 'docs'], true) ? $this->wordParagraphs($path) : $this->textBlocks($path);
+        $buffer = '';
+        $characters = 0;
+        $limit = (int) config('xplora.documents.category_characters');
+        foreach ($source as $block) {
+            $buffer .= $block;
+            while (mb_strlen($buffer) > $limit) {
+                $part = mb_substr($buffer, 0, $limit);
+                $boundary = mb_strrpos($part, "\n\n");
+                $length = $boundary !== false && $boundary > $limit / 2 ? $boundary + 2 : $limit;
+                $chunk = mb_substr($buffer, 0, $length);
+                $characters += mb_strlen($chunk);
+                yield $chunk;
+                $buffer = mb_substr($buffer, $length);
+            }
+        }
+        $buffer = rtrim($buffer);
+        if ($characters + mb_strlen($buffer) < 20) {
+            throw new RuntimeException('No readable lesson text was found. Scanned or image-only PDFs need to be converted to searchable text before uploading.');
+        }
+        if ($buffer !== '') {
+            yield $buffer;
+        }
+    }
+
+    /** @return Generator<int, string> */
+    private function textBlocks(string $path): Generator
+    {
+        $stream = fopen($path, 'rb');
+        if ($stream === false) {
+            throw new RuntimeException('The text document could not be opened.');
+        }
+        $first = true;
+        $pending = '';
+        try {
+            while (! feof($stream)) {
+                $raw = $pending.fread($stream, 65536);
+                if ($raw === '') {
+                    continue;
+                }
+                $block = feof($stream) ? $raw : mb_strcut($raw, 0, max(0, strlen($raw) - 4), 'UTF-8');
+                $pending = substr($raw, strlen($block));
+                if (! mb_check_encoding($block, 'UTF-8')) {
+                    throw new RuntimeException('The document must contain readable UTF-8 text.');
+                }
+                $block = str_replace(["\r\n", "\r", "\0"], ["\n", "\n", ''], $block);
+                if ($first && str_starts_with($block, "\xEF\xBB\xBF")) {
+                    $block = substr($block, 3);
+                }
+                yield $first ? ltrim($block) : $block;
+                $first = false;
+            }
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    /** @return Generator<int, string> */
+    private function wordParagraphs(string $path): Generator
+    {
+        $archive = new ZipArchive;
+        if ($archive->open($path) !== true) {
+            throw new RuntimeException('The Word document could not be opened. Save it as a new .docx file and upload again.');
+        }
+        $temporary = tempnam(sys_get_temp_dir(), 'xplora-word-');
+        try {
+            $source = $archive->getStream('word/document.xml');
+            if ($source === false) {
+                throw new RuntimeException('The Word document content could not be read.');
+            }
+            $output = fopen($temporary, 'wb');
+            try {
+                stream_copy_to_stream($source, $output);
+            } finally {
+                fclose($source);
+                fclose($output);
+            }
+            $reader = new XMLReader;
+            $previous = libxml_use_internal_errors(true);
+            try {
+                if (! $reader->open($temporary, null, LIBXML_NONET)) {
+                    throw new RuntimeException('The Word document content could not be read.');
+                }
+                $first = true;
+                while ($reader->read()) {
+                    if ($reader->nodeType === XMLReader::DOC_TYPE) {
+                        throw new RuntimeException('Word documents containing external declarations are not supported.');
+                    }
+                    if ($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'p'
+                        || $reader->namespaceURI !== 'http://schemas.openxmlformats.org/wordprocessingml/2006/main') {
+                        continue;
+                    }
+                    $document = new DOMDocument;
+                    $paragraph = $reader->expand($document);
+                    if ($paragraph === false) {
+                        throw new RuntimeException('The Word document paragraph could not be read.');
+                    }
+                    $xpath = new DOMXPath($document);
+                    $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+                    $text = '';
+                    foreach ($xpath->query('.//w:t | .//w:tab | .//w:br', $paragraph) as $node) {
+                        $text .= match ($node->localName) {
+                            'tab' => "\t", 'br' => "\n", default => $node->textContent,
+                        };
+                    }
+                    if (trim($text) !== '') {
+                        yield ($first ? '' : "\n\n").$text;
+                        $first = false;
+                    }
+                }
+                if (libxml_get_errors() !== []) {
+                    throw new RuntimeException('The Word document XML is invalid. Save a new copy and upload again.');
+                }
+            } finally {
+                $reader->close();
+                libxml_clear_errors();
+                libxml_use_internal_errors($previous);
+            }
+        } finally {
+            $archive->close();
+            if (is_string($temporary) && is_file($temporary)) {
+                unlink($temporary);
+            }
+        }
     }
 
     private function pdf(string $path): string
@@ -45,7 +181,10 @@ class DocumentTextExtractor
             throw new RuntimeException('PDF processing is not available yet. Ask the administrator to install the PDF parser, or upload a DOCX or TXT document.');
         }
 
-        return (new Parser)->parseFile($path)->getText();
+        $config = new Config;
+        $config->setRetainImageContent(false);
+
+        return (new Parser(config: $config))->parseFile($path)->getText();
     }
 
     private function word(string $path): string

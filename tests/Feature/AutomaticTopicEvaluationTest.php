@@ -24,6 +24,7 @@ class AutomaticTopicEvaluationTest extends TestCase
         config()->set([
             'xplora.ai.enabled' => true, 'xplora.ai.api_key' => 'test-key',
             'xplora.ai.base_url' => 'https://ai.example.test/v1',
+            'xplora.evaluation.questions_per_topic' => 20,
         ]);
         Http::preventStrayRequests();
     }

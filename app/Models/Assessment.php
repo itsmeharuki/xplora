@@ -24,6 +24,10 @@ class Assessment extends Model
             return 'Your teacher must unlock this term first.';
         }
 
+        if ($this->term->hasPendingDocumentTopics()) {
+            return 'Your administrator must finish preparing and publishing all document categories in this term.';
+        }
+
         $topics = $this->term->publishedTopics();
         if (! $topics->exists() || $this->term->publishedTopics()->whereDoesntHave('progress', fn ($query) => $query
             ->where('user_id', $user->id)->whereNotNull('completed_at'))->exists()) {

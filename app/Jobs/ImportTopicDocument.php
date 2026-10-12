@@ -6,11 +6,13 @@ use App\Actions\StartContentGeneration;
 use App\Enums\ContentStatus;
 use App\Models\Topic;
 use App\Models\User;
+use App\Services\Documents\DocumentCategorizer;
 use App\Services\Documents\DocumentTextExtractor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -18,7 +20,7 @@ class ImportTopicDocument implements ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 120;
+    public int $timeout = 600;
 
     public int $tries = 1;
 
@@ -29,7 +31,7 @@ class ImportTopicDocument implements ShouldQueue
     /**
      * Execute the job.
      */
-    public function handle(DocumentTextExtractor $extractor, StartContentGeneration $generation): void
+    public function handle(DocumentTextExtractor $extractor, StartContentGeneration $generation, ?DocumentCategorizer $categorizer = null): void
     {
         $topic = Topic::findOrFail($this->topicId);
         if (($topic->document['path'] ?? null) !== $this->path || ($topic->document['status'] ?? null) === 'ready') {
@@ -40,36 +42,67 @@ class ImportTopicDocument implements ShouldQueue
             throw new RuntimeException('Document processing stopped because your content-management access changed.');
         }
         $topic->update(['document' => [...$topic->document, 'status' => 'processing', 'error' => null]]);
+        $categorizer ??= app(DocumentCategorizer::class);
+        $prepared = tmpfile();
+        if ($prepared === false) {
+            throw new RuntimeException('Temporary lesson storage is unavailable.');
+        }
         try {
-            $text = $extractor->extract(Storage::disk('local')->path($this->path), $topic->document['extension']);
+            $deadline = microtime(true) + 480;
+            foreach ($extractor->chunks(Storage::disk('local')->path($this->path), $topic->document['extension']) as $chunk) {
+                foreach ($categorizer->categorize($chunk, $topic->title, $deadline) as $category) {
+                    $line = json_encode($category, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)."\n";
+                    if (fwrite($prepared, $line) !== strlen($line)) {
+                        throw new RuntimeException('There is not enough temporary storage to prepare the lesson.');
+                    }
+                }
+            }
+            rewind($prepared);
+            DB::transaction(function () use ($prepared): void {
+                $topic = Topic::whereKey($this->topicId)->lockForUpdate()->firstOrFail();
+                if (($topic->document['path'] ?? null) !== $this->path) {
+                    return;
+                }
+                $categoryIndex = 0;
+                $term = $topic->term()->lockForUpdate()->firstOrFail();
+                $order = (int) $term->topics()->max('order');
+                $metadata = [...$topic->document, 'source_topic_id' => $topic->id];
+                while (($line = fgets($prepared)) !== false) {
+                    $category = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+                    $current = $categoryIndex === 0 ? $topic : $term->topics()->create([
+                        'title' => $category['title'], 'slug' => Str::slug($category['title']).'-'.Str::lower(Str::random(8)),
+                        'status' => ContentStatus::Draft, 'estimated_minutes' => 1, 'order' => ++$order,
+                    ]);
+                    $current->update([
+                        'title' => $category['title'],
+                        'short_description' => mb_substr(preg_replace('/\s+/u', ' ', $category['body']) ?? $category['body'], 0, 500),
+                        'estimated_minutes' => max(1, min(240, (int) ceil(str_word_count($category['body']) / 180))),
+                        'document' => [...$metadata, 'category_index' => $categoryIndex++, 'status' => 'ready', 'error' => null],
+                    ]);
+                    $lesson = $current->lesson()->firstOrCreate([], ['title' => $current->title, 'status' => ContentStatus::Draft, 'order' => 0]);
+                    $lesson->update(['title' => $current->title, 'introduction' => null, 'status' => ContentStatus::Draft]);
+                    $lesson->sections()->delete();
+                    foreach (mb_str_split($category['body'], 5000) as $index => $body) {
+                        $lesson->sections()->create(['title' => $index === 0 ? $category['title'] : null, 'body' => $body, 'order' => $index]);
+                    }
+                }
+            });
         } catch (Throwable $exception) {
             $this->fail($exception);
 
             return;
+        } finally {
+            fclose($prepared);
         }
-        DB::transaction(function () use ($text): void {
-            $topic = Topic::whereKey($this->topicId)->lockForUpdate()->firstOrFail();
-            if (($topic->document['path'] ?? null) !== $this->path) {
-                return;
-            }
-            $lesson = $topic->lesson()->firstOrCreate([], ['title' => $topic->title, 'status' => ContentStatus::Draft, 'order' => 0]);
-            $lesson->update(['title' => $topic->title, 'introduction' => null, 'status' => ContentStatus::Draft]);
-            $lesson->sections()->delete();
-            foreach (mb_str_split($text, 5000) as $index => $body) {
-                $lesson->sections()->create(['title' => null, 'body' => $body, 'order' => $index]);
-            }
-            $topic->update([
-                'short_description' => mb_substr(preg_replace('/\s+/u', ' ', $text) ?? $text, 0, 500),
-                'estimated_minutes' => max(1, min(240, (int) ceil(str_word_count($text) / 180))),
-                'document' => [...$topic->document, 'status' => 'ready', 'error' => null],
-            ]);
-        });
         $topic->refresh();
         if (($topic->document['path'] ?? null) !== $this->path) {
             return;
         }
-        $id = $generation->handle($user, 'lesson', $topic->id, ['document' => true, 'force' => true]);
-        $topic->update(['document' => [...$topic->document, 'generation_id' => $id]]);
+        foreach (Topic::where('document->source_topic_id', $topic->id)->where('document->path', $this->path)->orderBy('order')->cursor() as $category) {
+            $id = $generation->handle($user, 'lesson', $category->id, ['document' => true, 'force' => true]);
+            $category->refresh();
+            $category->update(['document' => [...$category->document, 'generation_id' => $id]]);
+        }
     }
 
     public function failed(?Throwable $exception): void

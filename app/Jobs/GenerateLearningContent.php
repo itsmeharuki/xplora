@@ -6,11 +6,13 @@ use App\Actions\DiscoverLessonVideo;
 use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicActivity;
 use App\Actions\GenerateTopicEvaluation;
+use App\Actions\PublishDocumentCategories;
 use App\Actions\StartContentGeneration;
 use App\Models\Evaluation;
 use App\Models\Term;
 use App\Models\Topic;
 use App\Models\User;
+use App\Services\Ai\AiClient;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
@@ -46,7 +48,7 @@ class GenerateLearningContent implements ShouldQueue
             ->shared()->releaseAfter(5)->expireAfter(660)];
     }
 
-    public function handle(GenerateTopicActivity $activity, GenerateTopicEvaluation $evaluation, DiscoverLessonVideo $video, GenerateTermAssessment $exam): void
+    public function handle(GenerateTopicActivity $activity, GenerateTopicEvaluation $evaluation, DiscoverLessonVideo $video, GenerateTermAssessment $exam, ?PublishDocumentCategories $publish = null): void
     {
         $this->state('running', match ($this->kind) {
             'activity' => 'Creating practice games and checking their answers…',
@@ -82,11 +84,22 @@ class GenerateLearningContent implements ShouldQueue
                 'lesson' => $this->prepareLesson($topic, $activity, $evaluation, $video),
                 default => null,
             };
+            if ($result !== null && $topic->document !== null) {
+                ($publish ?? app(PublishDocumentCategories::class))->handle($topic->fresh());
+            }
             if ($result !== null && ($this->context['prepare_exam'] ?? false)) {
                 app(StartContentGeneration::class)->handle($user, 'exam', $topic->term_id, ['preview' => true]);
             }
         }
         if ($result === null) {
+            if (($this->kind === 'exam' || ($this->context['document'] ?? false))
+                && config('queue.default') !== 'sync' && app(AiClient::class)->configured()
+                && $this->job !== null && $this->attempts() < 4) {
+                $this->state('queued', 'The content provider could not finish. Retrying automatically…');
+                $this->release([30, 120, 300][$this->attempts() - 1]);
+
+                return;
+            }
             $message = match ($this->kind) {
                 'activity' => $activity->failureMessage(),
                 'video' => 'No video passed the math and topic relevance checks. You can retry or choose a video manually.',

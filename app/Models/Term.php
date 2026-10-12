@@ -27,7 +27,12 @@ class Term extends Model
             ->whereHas('topicProgress', fn ($query) => $query->whereIn('topic_id', $topicIds)
                 ->whereNotNull('completed_at'), '=', $topicIds->count())->count();
 
-        return ['completed' => $completed, 'total' => $total, 'ready' => $total > 0 && $completed === $total];
+        return ['completed' => $completed, 'total' => $total, 'ready' => $total > 0 && $completed === $total && ! $this->hasPendingDocumentTopics()];
+    }
+
+    public function hasPendingDocumentTopics(): bool
+    {
+        return $this->topics()->whereNotNull('document')->where('status', ContentStatus::Draft->value)->exists();
     }
 
     public function unlockedSections(): BelongsToMany

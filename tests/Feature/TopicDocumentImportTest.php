@@ -8,6 +8,7 @@ use App\Jobs\GenerateLearningContent;
 use App\Jobs\ImportTopicDocument;
 use App\Models\Topic;
 use App\Models\User;
+use App\Services\Documents\DocumentCategorizer;
 use App\Services\Documents\DocumentTextExtractor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -23,6 +24,205 @@ class TopicDocumentImportTest extends TestCase
 {
     use BuildsCurriculum;
     use RefreshDatabase;
+
+    public function test_pdf_module_is_read_and_published_with_its_lesson_assessment_and_game_automatically(): void
+    {
+        Storage::fake('local');
+        $this->fakeDocumentGeneration();
+        $text = 'Addition example: 3 + 4 = 7. Add four by counting four steps forward.';
+        $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics', [
+            'term_id' => $this->makeTerm()->id, 'document' => UploadedFile::fake()->createWithContent('Arithmetic.pdf', $this->pdfDocument($text)),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $topic = Topic::sole();
+        $this->assertSame('pdf', $topic->document['extension']);
+        $this->assertSame('ready', $topic->document['status']);
+        $this->assertSame(ContentStatus::Published, $topic->status);
+        $this->assertStringContainsString($text, $topic->publishedLesson()->sections->pluck('body')->implode(''));
+        $this->assertSame(2, $topic->publishedEvaluation()->questions()->count());
+        $this->assertCount(24, $topic->publishedActivity()->rounds());
+        $this->assertFalse($topic->document['auto_publish']);
+        $student = $this->unlockTermsFor(User::factory()->create());
+        $this->actingAs($student)->get('/learn/'.$topic->term->slug.'/'.$topic->slug)->assertOk();
+    }
+
+    public function test_module_categories_publish_together_only_after_every_assessment_and_game_is_ready(): void
+    {
+        Storage::fake('local');
+        Bus::fake([GenerateLearningContent::class]);
+        $this->fakeDocumentGeneration();
+        $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics', [
+            'term_id' => $this->makeTerm()->id,
+            'document' => UploadedFile::fake()->createWithContent('Arithmetic.txt', "# Addition\nAdd four to a number.\n# Subtraction\nSubtract two from a number."),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $jobs = Bus::dispatched(GenerateLearningContent::class)->values();
+        $this->assertCount(2, $jobs);
+        app()->call([$jobs[0], 'handle']);
+        $this->assertSame(0, Topic::published()->count());
+        app()->call([$jobs[1], 'handle']);
+        $this->assertSame(2, Topic::published()->count());
+        foreach (Topic::all() as $topic) {
+            $this->assertNotNull($topic->publishedLesson());
+            $this->assertNotNull($topic->publishedEvaluation());
+            $this->assertNotNull($topic->publishedActivity());
+        }
+        $first = Topic::orderBy('order')->first();
+        $this->patch('/admin/topics/'.$first->id.'/status', ['status' => 'draft'])->assertSessionHasNoErrors();
+        app()->call([$jobs[0], 'handle']);
+        $this->assertSame(ContentStatus::Draft, $first->fresh()->status);
+    }
+
+    public function test_pdf_without_readable_text_stays_unpublished_and_reports_the_problem(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics', [
+            'term_id' => $this->makeTerm()->id, 'document' => UploadedFile::fake()->createWithContent('Empty.pdf', $this->pdfDocument('')),
+        ])->assertRedirect();
+        $topic = Topic::sole();
+        $this->assertSame('failed', $topic->document['status']);
+        $this->assertSame(ContentStatus::Draft, $topic->status);
+        $this->assertStringContainsString('No readable lesson text', $topic->document['error']);
+    }
+
+    private function fakeDocumentGeneration(): void
+    {
+        config()->set(['xplora.ai.enabled' => true, 'xplora.ai.api_key' => 'test-key', 'xplora.ai.base_url' => 'https://ai.example.test/v1', 'xplora.evaluation.questions_per_topic' => 2]);
+        Http::preventStrayRequests();
+        Http::fake(['ai.example.test/*' => function ($request) {
+            $game = str_contains($request['messages'][0]['content'], 'practice game');
+            $items = array_map(fn (int $index): array => $game ? [
+                'type' => 'arithmetic', 'prompt' => $index.' + 4', 'answer' => $index + 4,
+                'options' => [$index + 3, $index + 4, $index + 5, $index + 6], 'explanation' => 'Add four.',
+            ] : ['type' => 'numeric', 'prompt' => 'Add four to '.$index, 'answer' => (string) ($index + 4), 'explanation' => 'Count four steps forward.'], range(1, $game ? 24 : 2));
+
+            return Http::response(['choices' => [['message' => ['content' => json_encode([$game ? 'rounds' : 'questions' => $items])]]]]);
+        }]);
+    }
+
+    private function pdfDocument(string $text): string
+    {
+        $stream = 'BT /F1 12 Tf 72 720 Td ('.$text.') Tj ET';
+        $objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+            '<< /Length '.strlen($stream)." >>\nstream\n".$stream."\nendstream",
+        ];
+        $pdf = "%PDF-1.4\n";
+        $offsets = [];
+        foreach ($objects as $index => $object) {
+            $offsets[] = strlen($pdf);
+            $pdf .= ($index + 1)." 0 obj\n".$object."\nendobj\n";
+        }
+        $start = strlen($pdf);
+        $pdf .= "xref\n0 6\n0000000000 65535 f \n";
+        foreach ($offsets as $offset) {
+            $pdf .= sprintf("%010d 00000 n \n", $offset);
+        }
+
+        return $pdf."trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n".$start."\n%%EOF";
+    }
+
+    public function test_document_headings_become_separate_category_lessons_without_losing_source_text(): void
+    {
+        Storage::fake('local');
+        Bus::fake([GenerateLearningContent::class]);
+        $text = "# Addition\nThree plus four equals seven.\n\n# Subtraction\nEight minus two equals six.";
+        $term = $this->makeTerm();
+        $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics', [
+            'term_id' => $term->id, 'document' => UploadedFile::fake()->createWithContent('Arithmetic.txt', $text),
+        ])->assertRedirect();
+
+        $topics = Topic::orderBy('order')->get();
+        $this->assertSame(['Addition', 'Subtraction'], $topics->pluck('title')->all());
+        $this->assertSame($text, $topics->map(fn (Topic $topic): string => $topic->lesson->sections->pluck('body')->implode(''))->implode(''));
+        $this->assertSame($topics[0]->id, $topics[1]->document['source_topic_id']);
+        Bus::assertDispatchedTimes(GenerateLearningContent::class, 2);
+        $this->get('/admin/topics/'.$topics[0]->id.'/edit')->assertInertia(fn (Assert $page) => $page->has('document_categories', 2));
+        $this->patch('/admin/topics/'.$topics[1]->id.'/status', ['status' => 'published'])->assertSessionHasErrors('status');
+    }
+
+    public function test_ai_categories_must_cover_all_paragraphs_and_keep_the_original_text(): void
+    {
+        config()->set(['xplora.ai.enabled' => true, 'xplora.ai.api_key' => 'test-key', 'xplora.ai.base_url' => 'https://ai.example.test/v1']);
+        Http::preventStrayRequests();
+        $text = "Addition examples.\n\nMore addition examples.\n\nSubtraction examples.";
+        Http::fake(['ai.example.test/*' => Http::sequence()->push(['choices' => [['message' => ['content' => json_encode(['categories' => [
+            ['title' => 'Addition', 'start' => 0, 'end' => 1], ['title' => 'Subtraction', 'start' => 2, 'end' => 2],
+        ]])]]]])->push(['choices' => [['message' => ['content' => json_encode(['categories' => [
+            ['title' => 'Missing content', 'start' => 0, 'end' => 0],
+        ]])]]]])]);
+        $categories = app(DocumentCategorizer::class)->categorize($text, 'Arithmetic');
+        $this->assertSame(['Addition', 'Subtraction'], array_column($categories, 'title'));
+        $this->assertSame($text, implode('', array_column($categories, 'body')));
+        Http::assertSentCount(1);
+
+        $this->assertSame([['title' => 'Arithmetic', 'body' => $text]], app(DocumentCategorizer::class)->categorize($text, 'Arithmetic'));
+    }
+
+    public function test_large_text_documents_are_read_in_bounded_categories_instead_of_rejected(): void
+    {
+        Storage::fake('local');
+        $text = str_repeat("A lesson about addition: 3 + 4 = 7.\n", 4000);
+        Storage::disk('local')->put('large.txt', $text);
+        $chunks = iterator_to_array(app(DocumentTextExtractor::class)->chunks(Storage::disk('local')->path('large.txt'), 'txt'));
+        $this->assertGreaterThan(1, count($chunks));
+        $this->assertSame(rtrim($text), implode('', $chunks));
+        foreach ($chunks as $chunk) {
+            $this->assertLessThanOrEqual(20000, mb_strlen($chunk));
+        }
+    }
+
+    public function test_document_replacement_archives_old_categories_and_resets_student_completion(): void
+    {
+        Bus::fake([ImportTopicDocument::class]);
+        Storage::fake('local');
+        $root = $this->makeTopic($this->makeTerm(), ['document' => ['path' => 'old.txt', 'status' => 'ready']]);
+        $child = $this->makeTopic($root->term, ['document' => ['path' => 'old.txt', 'status' => 'ready', 'source_topic_id' => $root->id]]);
+        $student = $this->unlockTermsFor(User::factory()->create());
+        $this->completeTermFor($student, $root->term);
+        $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics/'.$root->id.'/document', [
+            'document' => UploadedFile::fake()->createWithContent('New.txt', 'New lesson content: addition and subtraction.'),
+        ])->assertRedirect()->assertSessionHas('success');
+        $this->assertSame(ContentStatus::Archived, $child->fresh()->status);
+        $this->assertNull($root->progress()->where('user_id', $student->id)->sole()->completed_at);
+        Bus::assertDispatchedTimes(ImportTopicDocument::class, 1);
+    }
+
+    public function test_fifty_document_questions_are_generated_in_distinct_batches_and_published_together(): void
+    {
+        Storage::fake('local');
+        config()->set([
+            'xplora.ai.enabled' => true, 'xplora.ai.api_key' => 'test-key', 'xplora.ai.base_url' => 'https://ai.example.test/v1',
+            'xplora.evaluation.questions_per_topic' => 50,
+        ]);
+        Http::preventStrayRequests();
+        $batch = 0;
+        Http::fake(['ai.example.test/*' => function ($request) use (&$batch) {
+            $game = str_contains($request['messages'][0]['content'], 'practice game');
+            preg_match('/exactly (\d+)/', $request['messages'][0]['content'], $match);
+            $count = (int) $match[1];
+            $batch++;
+            $questions = array_map(fn (int $index): array => $game ? [
+                'type' => 'arithmetic', 'prompt' => ($index + $batch * 100).' + 4', 'answer' => $index + $batch * 100 + 4,
+                'options' => [$index + $batch * 100 + 3, $index + $batch * 100 + 4, $index + $batch * 100 + 5, $index + $batch * 100 + 6],
+                'explanation' => 'Add four.',
+            ] : ['type' => 'numeric', 'prompt' => 'Add 4 to '.($index + $batch * 100), 'answer' => (string) ($index + $batch * 100 + 4), 'explanation' => 'Use the addition method taught.'], range(1, $count));
+
+            return Http::response(['choices' => [['message' => ['content' => json_encode([$game ? 'rounds' : 'questions' => $questions])]]]]);
+        }]);
+        $term = $this->makeTerm();
+        $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics', [
+            'term_id' => $term->id, 'document' => UploadedFile::fake()->createWithContent('Addition.txt', 'Add four to a number by counting four steps forward.'),
+        ])->assertRedirect();
+        $topic = Topic::sole();
+        $this->assertSame(50, $topic->evaluations()->sole()->questions()->count());
+        $this->assertSame(50, $topic->evaluations()->sole()->questions()->pluck('prompt')->unique()->count());
+        $this->patch('/admin/topics/'.$topic->id.'/status', ['status' => 'published'])->assertSessionHasNoErrors();
+        $this->assertNotNull($topic->fresh()->publishedEvaluation());
+        $this->assertNotNull($topic->fresh()->publishedActivity());
+        Http::assertSentCount(4);
+    }
 
     public function test_upload_creates_a_private_draft_and_returns_before_document_or_ai_processing(): void
     {
@@ -71,10 +271,8 @@ class TopicDocumentImportTest extends TestCase
         Bus::assertDispatchedTimes(GenerateLearningContent::class, 1);
         Http::assertNothingSent();
         $this->assertDatabaseCount('assessments', 0);
-        $this->patch('/admin/topics/'.$topic->id.'/status', ['status' => 'published'])->assertRedirect();
-        $student = $this->unlockTermsFor(User::factory()->create());
-        $this->actingAs($student)->get('/learn/'.$term->slug.'/'.$topic->slug)->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->has('lesson.sections', 2)->where('lesson.sections.0.body', mb_substr(trim($text), 0, 5000)));
+        $this->patch('/admin/topics/'.$topic->id.'/status', ['status' => 'published'])->assertSessionHasErrors('status');
+        $this->assertSame(ContentStatus::Draft, $topic->fresh()->status);
         Http::assertNothingSent();
     }
 
@@ -88,6 +286,7 @@ class TopicDocumentImportTest extends TestCase
         $archive->close();
 
         $this->assertSame("Linear equations\n\nSubtract 2 from both sides.", app(DocumentTextExtractor::class)->extract($path, 'docx'));
+        $this->assertSame("Linear equations\n\nSubtract 2 from both sides.", implode('', iterator_to_array(app(DocumentTextExtractor::class)->chunks($path, 'docs'))));
     }
 
     public function test_uploaded_lesson_generates_document_based_games_and_quiz_then_publishes_for_students(): void
@@ -118,7 +317,9 @@ class TopicDocumentImportTest extends TestCase
         $this->assertSame('ready', $topic->document['status']);
         $this->assertSame(2, $topic->evaluations()->sole()->questions()->count());
         $this->assertCount(24, $topic->activities()->sole()->rounds());
-        $this->assertSame(ContentStatus::Draft, $topic->activities()->sole()->status);
+        $this->assertSame(ContentStatus::Published, $topic->activities()->sole()->status);
+        $this->assertSame(ContentStatus::Published, $topic->status);
+        $this->assertSame(ContentStatus::Published, $topic->lesson->status);
         $this->getJson('/generation/'.$topic->document['generation_id'])->assertJsonPath('status', 'completed');
         Http::assertSentCount(2);
         Http::assertSent(fn ($request): bool => str_contains($request['messages'][1]['content'], 'Document example: 3 + 4 = 7.'));
@@ -145,7 +346,7 @@ class TopicDocumentImportTest extends TestCase
         $this->getJson('/generation/'.$topic->document['generation_id'])->assertJsonPath('status', 'failed')
             ->assertJsonPath('message', 'Your document lesson is ready, but its quiz or practice games could not finish. Use the generation buttons to retry.');
         $this->get('/admin/topics/'.$topic->id.'/edit')->assertOk();
-        $this->patch('/admin/topics/'.$topic->id.'/status', ['status' => 'published'])->assertRedirect();
+        $this->patch('/admin/topics/'.$topic->id.'/status', ['status' => 'published'])->assertSessionHasErrors('status');
         $this->assertNull($topic->fresh()->publishedEvaluation());
         Http::assertNothingSent();
     }

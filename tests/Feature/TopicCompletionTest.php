@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CompleteTopicProgress;
+use App\Jobs\GenerateLearningContent;
 use App\Models\TopicProgress;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Tests\Concerns\BuildsCurriculum;
 use Tests\TestCase;
 
@@ -11,6 +14,25 @@ class TopicCompletionTest extends TestCase
 {
     use BuildsCurriculum;
     use RefreshDatabase;
+
+    public function test_uploaded_document_requires_lesson_assessment_and_game_even_when_optional_rules_are_disabled(): void
+    {
+        config()->set(['xplora.completion.require_lesson' => false, 'xplora.completion.require_evaluation' => false, 'xplora.completion.require_activity' => false]);
+        $topic = $this->makeTopic($this->makeTerm(), ['document' => ['status' => 'ready']]);
+        $student = $this->unlockTermsFor($this->makeStudent());
+        $progress = TopicProgress::create(['topic_id' => $topic->id, 'user_id' => $student->id]);
+        $complete = app(CompleteTopicProgress::class);
+        $complete->handle($progress, $topic);
+        $this->assertNull($progress->completed_at);
+        $progress->update(['lesson_viewed_at' => now(), 'evaluation_completed_at' => now()]);
+        $complete->handle($progress, $topic);
+        $this->assertNull($progress->completed_at);
+        Bus::fake([GenerateLearningContent::class]);
+        $progress->update(['activity_completed_at' => now()]);
+        $complete->handle($progress, $topic);
+        $this->assertNotNull($progress->completed_at);
+        Bus::assertDispatched(GenerateLearningContent::class, fn ($job): bool => $job->kind === 'exam' && $job->resourceId === $topic->term_id);
+    }
 
     public function test_topic_is_not_complete_until_lesson_and_evaluation_are_done(): void
     {

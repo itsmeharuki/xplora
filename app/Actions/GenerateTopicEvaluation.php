@@ -71,6 +71,6 @@ class GenerateTopicEvaluation
 
     public static function questionLimit(): int
     {
-        return max(1, min(40, (int) config('xplora.evaluation.questions_per_topic')));
+        return max(1, min(100, (int) config('xplora.evaluation.questions_per_topic')));
     }
 }

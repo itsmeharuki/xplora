@@ -14,6 +14,26 @@ class AssessmentAvailabilityTest extends TestCase
     use BuildsCurriculum;
     use RefreshDatabase;
 
+    public function test_every_student_in_the_same_section_and_grade_must_finish_and_pending_document_categories_keep_the_exam_locked(): void
+    {
+        $term = $this->makeTerm();
+        $topic = $this->makeTopic($term);
+        $assessment = $this->makeAssessment($term, [$this->makeNumericQuestion($topic, '3')]);
+        $student = $this->unlockTermsFor(User::factory()->create(['grade_level' => 'Grade 10']));
+        $classmate = User::factory()->create(['section' => $student->section, 'grade_level' => $student->grade_level]);
+        User::factory()->create(['section' => $student->section, 'grade_level' => 'Grade 11']);
+        User::factory()->create(['section' => 'Another section', 'grade_level' => $student->grade_level]);
+        $this->completeTermFor($student, $term);
+        $this->actingAs($student)->get('/assessments/'.$assessment->id)->assertForbidden();
+        $this->assertSame(['completed' => 1, 'total' => 2, 'ready' => false], $term->sectionCompletion($student));
+        $this->completeTermFor($classmate, $term->fresh());
+        $this->get('/assessments/'.$assessment->id)->assertOk();
+
+        $this->makeTopic($term, ['status' => 'draft', 'document' => ['status' => 'queued']]);
+        $this->get('/assessments/'.$assessment->id)->assertForbidden();
+        $this->assertSame('Your administrator must finish preparing and publishing all document categories in this term.', $assessment->lockReason($student));
+    }
+
     public function test_assessment_stays_locked_until_every_published_topic_is_completed(): void
     {
         $term = $this->makeTerm();

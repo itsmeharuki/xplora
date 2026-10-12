@@ -14,6 +14,7 @@ use App\Jobs\ImportTopicDocument;
 use App\Models\Term;
 use App\Models\Topic;
 use App\Services\Documents\DocumentTextExtractor;
+use App\Services\Documents\TopicDocumentUploads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -48,6 +49,7 @@ class TopicController extends Controller
 
         return Inertia::render('Admin/Topics', [
             'document_formats' => DocumentTextExtractor::extensions(),
+            'document_max_bytes' => config('xplora.documents.max_bytes'),
             'topics' => collect($topics->items())->map(fn (Topic $topic) => [
                 'id' => $topic->id,
                 'title' => $topic->title,
@@ -93,7 +95,7 @@ class TopicController extends Controller
         });
         $audit->handle($request->user(), 'topic.created', 'topic', $topic->id, ['title' => $topic->title]);
 
-        return redirect()->route('admin.topics.edit', $topic)->with('success', 'Document uploaded. Your lesson will be ready to review before publishing. Games and quiz questions will be prepared in the background.');
+        return redirect()->route('admin.topics.edit', $topic)->with('success', 'Module uploaded. Its categories, lessons, assessments, and minigames are being prepared and will publish automatically when complete.');
     }
 
     public function document(UploadTopicDocumentRequest $request, Topic $topic, RecordAuditLog $audit): RedirectResponse
@@ -101,27 +103,51 @@ class TopicController extends Controller
         $this->queueDocument($request, $topic);
         $audit->handle($request->user(), 'topic.document.uploaded', 'topic', $topic->id);
 
-        return back()->with('success', 'Document uploaded. Review the new lesson and publish when ready.');
+        return back()->with('success', 'Module uploaded. Its new lessons, assessments, and games will publish automatically when complete.');
     }
 
     private function queueDocument(UploadTopicDocumentRequest $request, Topic $topic): void
     {
         $file = $request->file('document');
-        $path = $file->store('topic-documents', 'local');
+        if ($request->filled('upload_id')) {
+            $path = 'topic-documents/'.Str::uuid().'.'.$file->getClientOriginalExtension();
+            $file->move(Storage::disk('local')->path('topic-documents'), basename($path));
+            app(TopicDocumentUploads::class)->discard($request->user()->id, $request->input('upload_id'));
+        } else {
+            $path = $file->store('topic-documents', 'local');
+        }
         if (! is_string($path)) {
             throw ValidationException::withMessages(['document' => 'The document could not be saved. Please retry the upload.']);
         }
         try {
             DB::transaction(function () use ($request, $topic, $file, $path): void {
                 $locked = Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
+                if (isset($locked->document['source_topic_id']) && $locked->document['source_topic_id'] !== $locked->id) {
+                    throw ValidationException::withMessages(['document' => 'Replace the document from its first category to update all of its topics together.']);
+                }
                 $generationId = $locked->document['generation_id'] ?? null;
                 if (in_array($locked->document['status'] ?? null, ['queued', 'processing'], true)
                     || ($generationId && in_array(Cache::get('generation:'.$generationId)['status'] ?? null, ['queued', 'running'], true))) {
                     throw ValidationException::withMessages(['document' => 'Wait for the current document and content preparation to finish before uploading another document.']);
                 }
+                $categories = Topic::where('document->source_topic_id', $locked->id)->whereKeyNot($locked->id)->get();
+                foreach ($categories as $category) {
+                    $active = $category->document['generation_id'] ?? null;
+                    if ($active && in_array(Cache::get('generation:'.$active)['status'] ?? null, ['queued', 'running'], true)) {
+                        throw ValidationException::withMessages(['document' => 'Wait for all document categories to finish preparing before replacing the document.']);
+                    }
+                    $category->update(['status' => ContentStatus::Archived]);
+                    $category->lesson?->update(['status' => ContentStatus::Archived]);
+                    $category->evaluations()->update(['status' => ContentStatus::Archived]);
+                    $category->activities()->update(['status' => ContentStatus::Archived]);
+                }
+                $locked->progress()->update([
+                    'lesson_viewed_at' => null, 'evaluation_completed_at' => null,
+                    'activity_completed_at' => null, 'completed_at' => null,
+                ]);
                 $locked->update(['status' => ContentStatus::Draft, 'document' => [
                     'path' => $path, 'name' => mb_substr($file->getClientOriginalName(), 0, 255),
-                    'extension' => strtolower($file->getClientOriginalExtension()), 'status' => 'queued', 'error' => null,
+                    'extension' => strtolower($file->getClientOriginalExtension()), 'status' => 'queued', 'error' => null, 'auto_publish' => true,
                 ]]);
                 $locked->lesson?->update(['status' => ContentStatus::Draft]);
                 $locked->evaluations()->update(['status' => ContentStatus::Draft]);
@@ -153,6 +179,9 @@ class TopicController extends Controller
 
         return Inertia::render('Admin/TopicEditor', [
             'document_formats' => DocumentTextExtractor::extensions(),
+            'document_max_bytes' => config('xplora.documents.max_bytes'),
+            'document_categories' => $topic->document === null ? [] : Topic::where('document->source_topic_id', $topic->document['source_topic_id'] ?? $topic->id)
+                ->where('status', '!=', ContentStatus::Archived->value)->orderBy('order')->get(['id', 'title', 'status']),
             'topic' => [
                 'id' => $topic->id,
                 'title' => $topic->title,
@@ -164,7 +193,7 @@ class TopicController extends Controller
                 'status' => $topic->status->value,
                 'term_id' => $topic->term_id,
             ],
-            'document' => $topic->document ? collect($topic->document)->only(['name', 'status', 'error', 'generation_id'])->all() : null,
+            'document' => $topic->document ? collect($topic->document)->only(['name', 'status', 'error', 'generation_id', 'auto_publish'])->all() : null,
             'terms' => Term::orderBy('order')->get(['id', 'name']),
             'lesson' => $topic->lesson ? [
                 'id' => $topic->lesson->id,
@@ -273,6 +302,16 @@ class TopicController extends Controller
 
         if ($validated['status'] === 'published' && $topic->document !== null && ($topic->document['status'] ?? null) !== 'ready') {
             throw ValidationException::withMessages(['status' => 'Wait for the document lesson to finish processing before publishing.']);
+        }
+
+        if ($validated['status'] === 'published' && $topic->document !== null) {
+            $hash = GenerateTopicEvaluation::sourceHash($topic);
+            $quiz = $topic->evaluations()->where('source_hash', $hash)->first();
+            $game = $topic->activities()->where('configuration->source_hash', $hash)->first();
+            if ($quiz === null || $quiz->questions()->count() < GenerateTopicEvaluation::questionLimit()
+                || $game === null || $game->rounds() === []) {
+                throw ValidationException::withMessages(['status' => 'Prepare the complete document-based assessment and minigame before publishing this category.']);
+            }
         }
 
         $topic->update(['status' => $validated['status']]);

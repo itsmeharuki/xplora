@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\SectionController as AdminSectionController;
 use App\Http\Controllers\Admin\StudentProgressController as AdminStudentProgressController;
 use App\Http\Controllers\Admin\TermController as AdminTermController;
 use App\Http\Controllers\Admin\TopicController as AdminTopicController;
+use App\Http\Controllers\Admin\TopicDocumentUploadController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AssessmentController;
 use App\Http\Controllers\AuthenticatedSessionController;
@@ -157,6 +158,9 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::put('/terms/{term}', [AdminTermController::class, 'update'])->name('terms.update');
 
     Route::get('/topics', [AdminTopicController::class, 'index'])->name('topics.index');
+    Route::post('/topic-document-uploads', [TopicDocumentUploadController::class, 'store'])->middleware('throttle:10,1')->name('document-uploads.store');
+    Route::post('/topic-document-uploads/{upload}', [TopicDocumentUploadController::class, 'update'])->middleware('throttle:180,1')->name('document-uploads.update');
+    Route::delete('/topic-document-uploads/{upload}', [TopicDocumentUploadController::class, 'destroy'])->name('document-uploads.destroy');
     Route::post('/topics', [AdminTopicController::class, 'store'])->name('topics.store');
     Route::post('/topics/{topic}/document', [AdminTopicController::class, 'document'])->name('topics.document');
     Route::get('/topics/{topic}/edit', [AdminTopicController::class, 'edit'])->name('topics.edit');

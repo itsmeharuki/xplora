@@ -1,5 +1,5 @@
 import { CaretLeft, MagicWand, Sparkle, VideoCamera } from '@phosphor-icons/react';
-import { router, useForm, usePage, usePoll } from '@inertiajs/react';
+import { Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import GenerationStatus from '@/components/GenerationStatus';
 import useContentGeneration from '@/lib/useContentGeneration';
@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
 import { Input, Select, Textarea } from '@/components/ui/FormField';
 import AdminLayout from '@/layouts/AdminLayout';
+import useDocumentUpload from '@/lib/useDocumentUpload';
 
 interface TopicProps {
     id: number;
@@ -43,10 +44,14 @@ export default function TopicEditor({
     evaluation,
     document,
     document_formats,
+    document_max_bytes,
+    document_categories,
 }: {
     topic: TopicProps;
     document_formats: string[];
-    document: { name: string; status: string; error: string | null; generation_id?: string } | null;
+    document_max_bytes: number;
+    document_categories: { id: number; title: string; status: string }[];
+    document: { name: string; status: string; error: string | null; generation_id?: string; auto_publish?: boolean } | null;
     terms: { id: number; name: string }[];
     lesson: {
         id: number;
@@ -77,8 +82,9 @@ export default function TopicEditor({
     evaluation: { id: number; title: string; passing_score: number; status: string; questions_count: number; generator: string | null; is_current: boolean };
 }) {
     const documentForm = useForm({ document: null as File | null });
+    const upload = useDocumentUpload(document_max_bytes);
     const documentProcessing = document?.status === 'queued' || document?.status === 'processing';
-    const importPoll = usePoll(2000, { only: ['topic', 'document', 'lesson', 'evaluation', 'questions', 'activity'] }, { autoStart: false });
+    const importPoll = usePoll(2000, { only: ['topic', 'document', 'document_categories', 'lesson', 'evaluation', 'questions', 'activity'] }, { autoStart: false });
     useEffect(() => {
         if (documentProcessing) importPoll.start();
         else importPoll.stop();
@@ -130,12 +136,12 @@ export default function TopicEditor({
         lessonForm.clearErrors('video_url', 'video_duration_seconds');
     };
 
-    const { auth, flash } = usePage<SharedProps>().props;
+    const { auth, flash, errors } = usePage<SharedProps>().props;
     const generation = useContentGeneration(`editor:${auth.user?.id}:${topic.id}`, () => {
         setFindingVideo(false);
         setGeneratingGame(false);
         setGeneratingEvaluation(false);
-        router.reload({ only: ['topic', 'document', 'activity', 'questions', 'evaluation', 'lesson'], onSuccess: syncVideo });
+        router.reload({ only: ['topic', 'document', 'document_categories', 'activity', 'questions', 'evaluation', 'lesson'], onSuccess: syncVideo });
     });
     useEffect(() => {
         if (flash.generation_id) generation.watch(flash.generation_id);
@@ -188,26 +194,33 @@ export default function TopicEditor({
                     {documentProcessing && <p role="status" className="mt-4 text-sm text-primary-dark">{document.status === 'queued' ? 'Document uploaded. Waiting to process…' : 'Reading your document and preparing the lesson…'} You can leave this page and return later.</p>}
                     {document.error && <p role="alert" className="mt-4 text-sm text-red-700">{document.error}</p>}
                     {document.status === 'ready' && <>
-                        <p className="mt-3 text-sm text-muted">The lesson is ready. Games and quiz questions are prepared separately. Review the text, then publish it for students.</p>
+                        <p className="mt-3 text-sm text-muted">{document.auto_publish ? 'This module will publish automatically when every category has its lesson, assessment, and minigame ready. ' : topic.status === 'published' ? 'This module is ready for students. ' : 'This module is currently unpublished. '}Students must complete all three; the term exam is generated automatically once their entire section completes every topic.</p>
+                        {document_categories.length > 1 && <div className="mt-3 flex flex-wrap gap-2" aria-label="Document categories">{document_categories.map((category) => <Link key={category.id} href={`/admin/topics/${category.id}/edit`} className="rounded-lg border border-line px-3 py-2 text-sm text-primary-dark" aria-current={category.id === topic.id ? 'page' : undefined}>{category.title} · {category.status}</Link>)}</div>}
+                        {errors.status && <p role="alert" className="mt-3 text-sm text-red-700">{errors.status}</p>}
                         <div className="mt-4 flex flex-wrap items-center gap-3">
-                            <Button type="button" onClick={() => router.patch(`/admin/topics/${topic.id}/status`, { status: topic.status === 'published' ? 'draft' : 'published' }, { preserveScroll: true })}>
+                            {!document.auto_publish && <Button type="button" onClick={() => router.patch(`/admin/topics/${topic.id}/status`, { status: topic.status === 'published' ? 'draft' : 'published' }, { preserveScroll: true })}>
                                 {topic.status === 'published' ? 'Unpublish lesson' : 'Publish lesson'}
-                            </Button>
+                            </Button>}
                             <Badge tone="gray">{topic.estimated_minutes} minute lesson</Badge>
                         </div>
                         <div className="mt-5 max-h-96 overflow-y-auto rounded-xl border border-line bg-canvas p-4">
                             {lesson?.sections.map((section) => <p key={section.id} className="whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{section.body}</p>)}
                         </div>
                     </>}
-                    <form className="mt-5 space-y-3" onSubmit={(event) => {
+                    {(document_categories.length === 0 || document_categories[0].id === topic.id) && <form className="mt-5 space-y-3" onSubmit={async (event) => {
                         event.preventDefault();
-                        documentForm.post(`/admin/topics/${topic.id}/document`, { forceFormData: true, preserveScroll: true, onSuccess: () => documentForm.reset() });
+                        if (!documentForm.data.document || documentForm.processing || upload.busy) return;
+                        const id = await upload.upload(documentForm.data.document);
+                        if (!id) return;
+                        documentForm.transform(() => ({ upload_id: id }));
+                        documentForm.post(`/admin/topics/${topic.id}/document`, { preserveScroll: true, onSuccess: () => documentForm.reset() });
                     }}>
-                        <Input label="Replace lesson document" type="file" accept={document_formats.map((format) => `.${format}`).join(',')} onChange={(event) => documentForm.setData('document', event.target.files?.[0] ?? null)} error={documentForm.errors.document} disabled={documentProcessing || generation.busy} />
-                        <p className="text-xs text-muted">Upload a new {document_formats.map((format) => format.toUpperCase()).join(', ')} document (up to 10 MB). The topic becomes a draft while its new lesson is processed.</p>
-                        {documentForm.progress && <p role="status" className="text-sm text-muted">Uploading: {documentForm.progress.percentage}%</p>}
-                        <Button type="submit" loading={documentForm.processing} disabled={!documentForm.data.document || documentProcessing || generation.busy}>Upload replacement</Button>
-                    </form>
+                        <Input label="Replace lesson document" type="file" accept={document_formats.map((format) => `.${format}`).join(',')} onChange={(event) => documentForm.setData('document', event.target.files?.[0] ?? null)} error={upload.error ?? documentForm.errors.document} disabled={documentProcessing || generation.busy || upload.busy || documentForm.processing} />
+                        <p className="text-xs text-muted">Upload a new {document_formats.map((format) => format.toUpperCase()).join(', ')} document (up to 5 GB) from the first category. This replaces all its categories with drafts and students must complete the new lessons.</p>
+                        {upload.progress !== null && <p role="status" className="text-sm text-muted">Uploading: {upload.progress}%</p>}
+                        {upload.busy && <Button type="button" variant="secondary" onClick={upload.cancel}>Cancel upload</Button>}
+                        <Button type="submit" loading={documentForm.processing || upload.busy} disabled={!documentForm.data.document || documentProcessing || generation.busy}>Upload replacement</Button>
+                    </form>}
                 </Card>}
                 {!document && <><Card>
                     <CardTitle>Topic details</CardTitle>
