@@ -12,7 +12,7 @@ class SourceQuestionGenerator
     public function __construct(private readonly DocumentTextCleaner $cleaner) {}
 
     /** @return list<array<string, mixed>> */
-    public function generate(Topic $topic, int $limit, bool $finalExam = false): array
+    public function generate(Topic $topic, int $limit, bool $finalExam = false, bool $completeQuiz = false): array
     {
         $topic->loadMissing('lesson');
         if ($topic->lesson === null || $limit < 1) {
@@ -58,12 +58,50 @@ class SourceQuestionGenerator
                 $seen[$question['prompt']] = true;
             }
         }
+        $fallbackTarget = min($limit, max(count($questions), 5));
+        if ($completeQuiz && count($questions) < $fallbackTarget) {
+            foreach ($this->sourceChecks($topic, $fallbackTarget - count($questions)) as $question) {
+                $questions[] = $question;
+            }
+        }
         $unique = [];
         foreach ($questions as $question) {
             $unique[$question['prompt']] = $question;
         }
 
         return array_slice(array_values($unique), 0, $limit);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function sourceChecks(Topic $topic, int $limit): array
+    {
+        $questions = [];
+        foreach ($this->sentences($topic) as $rawSentence) {
+            $sentence = trim(preg_replace('/\s+/u', ' ', $this->cleaner->clean($rawSentence)) ?? $rawSentence);
+            if (mb_strlen($sentence) < 25 || mb_strlen($sentence) > 400 || ! $this->cleaner->readable($sentence)
+                || preg_match('/\b(?:not|no|never|without)\b/iu', $sentence) === 1) {
+                continue;
+            }
+            if (preg_match('/\b(is|are|has|have)\b/iu', $sentence, $match, PREG_OFFSET_CAPTURE) !== 1) {
+                continue;
+            }
+            $verb = $match[1][0];
+            $offset = $match[1][1] + strlen($verb);
+            $negated = substr($sentence, 0, $offset).' not'.substr($sentence, $offset);
+            foreach ([[$sentence, 'true'], [$negated, 'false']] as [$statement, $answer]) {
+                $questions[] = [
+                    'type' => 'true_false',
+                    'prompt' => 'According to the uploaded module, is this statement accurate? '.$statement,
+                    'answer' => $answer,
+                    'explanation' => 'Check the claim against the uploaded module: '.$sentence,
+                ];
+                if (count($questions) >= $limit) {
+                    return $questions;
+                }
+            }
+        }
+
+        return $questions;
     }
 
     /** @return list<array{term: string, description: string, sentence: string}> */

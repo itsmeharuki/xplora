@@ -133,6 +133,27 @@ class ModuleContentQualityTest extends TestCase
         $this->assertStringNotContainsString('____', json_encode($questions));
     }
 
+    public function test_pipeline_source_fallback_builds_a_small_quiz_from_clear_module_claims(): void
+    {
+        config()->set('xplora.documents.use_ai', false);
+        $topic = $this->makeTopic($this->makeTerm(), ['document' => ['status' => 'ready', 'pipeline_version' => 'source-v1']]);
+        $lesson = $this->makePublishedLesson($topic);
+        $lesson->sections()->create(['body' => implode(' ', [
+            'This module is divided into three algebra sections.',
+            'It is possible to check a solution by substitution.',
+            'Students have to keep both equation sides balanced.',
+            'We are comparing equivalent equations.',
+            'The lesson is organized around solving equations.',
+        ]), 'order' => 1]);
+
+        $questions = app(SourceQuestionGenerator::class)->generate($topic, 10, completeQuiz: true);
+
+        $this->assertCount(5, $questions);
+        $this->assertContains('false', array_column($questions, 'answer'));
+        $this->assertContains('true', array_column($questions, 'answer'));
+        $this->assertSame($questions, array_values(array_unique($questions, SORT_REGULAR)));
+    }
+
     public function test_rebuilding_legacy_quizzes_and_exams_keeps_historical_question_records(): void
     {
         config()->set('xplora.documents.use_ai', false);

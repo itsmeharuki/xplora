@@ -28,7 +28,8 @@ class TopicQuestionGenerator
     {
         $this->qualityFailure = null;
         if ($topic->document !== null && ! config('xplora.documents.use_ai') && ($topic->document['pipeline_version'] ?? null) !== 'v1') {
-            return app(SourceQuestionGenerator::class)->generate($topic, $limit, $finalExam);
+            return app(SourceQuestionGenerator::class)->generate($topic, $limit, $finalExam,
+                completeQuiz: ($topic->document['pipeline_version'] ?? null) === 'source-v1');
         }
         if (! $this->ai->configured()) {
             return [];
