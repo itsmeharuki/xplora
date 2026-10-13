@@ -6,6 +6,15 @@ class DocumentTextCleaner
 {
     public function clean(string $text): string
     {
+        $text = strtr($text, [
+            'â€™' => '’', 'â€˜' => '‘', 'â€œ' => '“', 'â€'."\u{009D}" => '”',
+            'â€“' => '–', 'â€”' => '—', 'â€¦' => '…', 'â€¢' => '•',
+        ]);
+        $text = preg_replace_callback('/(?:[ÃÂ][\x{0080}-\x{00BF}])+/u', function (array $match): string {
+            $decoded = mb_convert_encoding($match[0], 'Windows-1252', 'UTF-8');
+
+            return mb_check_encoding($decoded, 'UTF-8') ? $decoded : $match[0];
+        }, $text) ?? $text;
         $text = str_replace(["\r\n", "\r", "\f"], ["\n", "\n", "\n\n"], $text);
         $text = preg_replace('/(?<=\p{L})\x{00AD}\n[ \t]*(?=\p{Ll})/u', '', $text) ?? $text;
         $text = str_replace(['ﬀ', 'ﬁ', 'ﬂ', 'ﬃ', 'ﬄ', "\u{00AD}", "\u{200B}", "\u{FEFF}"], ['ff', 'fi', 'fl', 'ffi', 'ffl', '', '', ''], $text);
@@ -23,10 +32,12 @@ class DocumentTextCleaner
 
     public function readableWord(string $word): bool
     {
-        return mb_strlen($word) <= 30
+        $usesLatinLetters = preg_match('/^[\p{Latin}\p{M}-]+$/u', $word) === 1;
+
+        return (! $usesLatinLetters || mb_strlen($word) <= 30)
             && preg_match('/(\p{L})\1{4,}/iu', $word) !== 1
             && preg_match('/\p{Ll}\p{Lu}\p{Ll}\p{Lu}/u', $word) !== 1
-            && (mb_strlen($word) < 4 || preg_match('/^[A-Z]{2,8}$/', $word) === 1 || $word === 'sqrt' || preg_match('/[aeiouyáéíóúàèìòùäëïöü]/iu', $word) === 1);
+            && (! $usesLatinLetters || mb_strlen($word) < 4 || preg_match('/^[A-Z]{2,8}$/', $word) === 1 || $word === 'sqrt' || preg_match('/[aeiouyáéíóúàèìòùäëïöü]/iu', $word) === 1);
     }
 
     public function garbled(string $text): bool
@@ -34,11 +45,16 @@ class DocumentTextCleaner
         if ($this->hasEncodingArtifacts($text)) {
             return true;
         }
-        preg_match_all('/\p{L}+(?:-\p{L}+)*/u', $text, $matches);
-        $words = $matches[0];
-        $invalid = array_filter($words, fn (string $word): bool => ! $this->readableWord($word));
+        foreach (preg_split('/\n\s*\n/u', $text) as $paragraph) {
+            preg_match_all('/\p{L}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*/u', $paragraph, $matches);
+            $words = $matches[0];
+            $invalid = array_filter($words, fn (string $word): bool => ! $this->readableWord($word));
+            if ($words !== [] && count($invalid) / count($words) > 0.2) {
+                return true;
+            }
+        }
 
-        return $words !== [] && count($invalid) / count($words) > 0.2;
+        return false;
     }
 
     public function readable(string $text): bool
@@ -46,11 +62,13 @@ class DocumentTextCleaner
         if ($this->hasEncodingArtifacts($text)) {
             return false;
         }
-        preg_match_all('/\p{L}+(?:-\p{L}+)*/u', $text, $matches);
+        preg_match_all('/\p{L}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*/u', $text, $matches);
         $words = array_filter($matches[0], fn (string $word): bool => mb_strlen($word) >= 2);
         $readable = array_filter($words, $this->readableWord(...));
 
-        return count($words) >= 3 && count($readable) / count($words) >= 0.85;
+        $hasWords = count($words) >= 3 || preg_match('/[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}]{6,}/u', $text) === 1;
+
+        return $hasWords && count($words) > 0 && count($readable) / count($words) >= 0.85;
     }
 
     /** @return list<string> */

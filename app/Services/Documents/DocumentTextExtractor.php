@@ -24,7 +24,7 @@ class DocumentTextExtractor
     public function extract(string $path, string $extension): string
     {
         $text = match ($extension) {
-            'txt' => file_get_contents($path),
+            'txt' => implode('', iterator_to_array($this->textBlocks($path))),
             'docx', 'docs' => $this->word($path),
             'pdf' => $this->pdf($path),
             default => throw new RuntimeException('This document format is not supported.'),
@@ -74,7 +74,7 @@ class DocumentTextExtractor
             throw new RuntimeException('No readable lesson text was found. Scanned or image-only PDFs need to be converted to searchable text before uploading.');
         }
         if ($buffer !== '') {
-            if ($this->cleaner->hasEncodingArtifacts($buffer) || (! $readable && ! $this->cleaner->readable($buffer) && ! $this->hasMath($buffer))) {
+            if ($this->cleaner->garbled($buffer) || (! $readable && ! $this->cleaner->readable($buffer) && ! $this->hasMath($buffer))) {
                 $this->unreadable();
             }
             yield $buffer;
@@ -83,7 +83,7 @@ class DocumentTextExtractor
 
     private function assertReadable(string $text): void
     {
-        if ($this->cleaner->hasEncodingArtifacts($text) || (! $this->cleaner->readable($text) && ! $this->hasMath($text))) {
+        if ($this->cleaner->garbled($text) || (! $this->cleaner->readable($text) && ! $this->hasMath($text))) {
             $this->unreadable();
         }
     }
@@ -108,6 +108,18 @@ class DocumentTextExtractor
         $first = true;
         $pending = '';
         try {
+            $prefix = fread($stream, 4);
+            rewind($stream);
+            $encoding = match (true) {
+                str_starts_with($prefix, "\xFF\xFE\x00\x00") => 'UTF-32LE',
+                str_starts_with($prefix, "\x00\x00\xFE\xFF") => 'UTF-32BE',
+                str_starts_with($prefix, "\xFF\xFE") => 'UTF-16LE',
+                str_starts_with($prefix, "\xFE\xFF") => 'UTF-16BE',
+                default => null,
+            };
+            if ($encoding !== null && stream_filter_append($stream, 'convert.iconv.'.$encoding.'/UTF-8', STREAM_FILTER_READ) === false) {
+                throw new RuntimeException('The document encoding could not be converted to UTF-8. Save it as UTF-8 text and upload again.');
+            }
             while (! feof($stream)) {
                 $raw = $pending.fread($stream, 65536);
                 if ($raw === '') {

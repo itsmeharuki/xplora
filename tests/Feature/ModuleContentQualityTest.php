@@ -8,6 +8,7 @@ use App\Jobs\ImportTopicDocument;
 use App\Models\Topic;
 use App\Models\User;
 use App\Services\Documents\DocumentTextCleaner;
+use App\Services\Documents\DocumentTextExtractor;
 use App\Services\Documents\SourceQuestionGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -23,14 +24,28 @@ class ModuleContentQualityTest extends TestCase
     use BuildsCurriculum;
     use RefreshDatabase;
 
-    public function test_module_cleanup_produces_readable_quizzes_and_distinct_two_step_exams_without_ai(): void
+    /** @return array<string, array{string}> */
+    public static function recoverableModules(): array
+    {
+        $source = "\u{FEFF}A coeﬃcient is a numerical factor in an algebraic term.\n\nA poly-\nnomial combines mathematical terms with integer powers.\n\nWorked example:\u{00A0}3 + 4 = 7.";
+
+        return [
+            'UTF-8 typography' => [$source],
+            'UTF-16 little endian' => [mb_convert_encoding($source, 'UTF-16LE', 'UTF-8')],
+            'UTF-16 big endian' => [mb_convert_encoding($source, 'UTF-16BE', 'UTF-8')],
+            'UTF-32 little endian' => [mb_convert_encoding($source, 'UTF-32LE', 'UTF-8')],
+            'UTF-32 big endian' => [mb_convert_encoding($source, 'UTF-32BE', 'UTF-8')],
+        ];
+    }
+
+    #[DataProvider('recoverableModules')]
+    public function test_module_cleanup_produces_readable_quizzes_and_distinct_two_step_exams_without_ai(string $source): void
     {
         Storage::fake('local');
         Bus::fake([ImportTopicDocument::class]);
         Http::preventStrayRequests();
         config()->set(['xplora.documents.use_ai' => false, 'xplora.youtube.enabled' => false]);
         $term = $this->makeTerm();
-        $source = "\u{FEFF}A coeﬃcient is a numerical factor in an algebraic term.\n\nA poly-\nnomial combines mathematical terms with integer powers.\n\nWorked example:\u{00A0}3 + 4 = 7.";
         $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics', [
             'term_id' => $term->id, 'document' => UploadedFile::fake()->createWithContent('Algebra.txt', $source),
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -66,6 +81,8 @@ class ModuleContentQualityTest extends TestCase
             'private font mapping' => ["A polynomial \u{E000} combines terms with integer powers."],
             'random consonants' => ['qzxv qzxr bxzw qzxv qzxr bxzw qzxv qzxr bxzw.'],
             'separated characters' => ['p o l y n o m i a l e q u a t i o n s q z x w.'],
+            'garbled text with a valid calculation' => ['qzxv qzxr bxzw qzxv qzxr bxzw. 3 + 4 = 7.'],
+            'corrupted final chunk' => [str_repeat("A polynomial combines mathematical terms with integer powers.\n\n", 400)."\n\nqzxv qzxr bxzw qzxv qzxr bxzw qzxv qzxr bxzw."],
         ];
     }
 
@@ -186,5 +203,42 @@ class ModuleContentQualityTest extends TestCase
         foreach (array_slice($parts, 0, -1) as $part) {
             $this->assertSame(1, preg_match('/\s$/u', $part));
         }
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function readableDocuments(): array
+    {
+        return [
+            'recoverable mojibake' => ['The studentâ€™s cafÃ© lesson uses â€œadditionâ€'."\u{009D}".' and subtraction.', 'The student’s café lesson uses “addition” and subtraction.'],
+            'Cyrillic' => ['Урок объясняет сложение чисел и решение уравнений.', 'Урок объясняет сложение чисел и решение уравнений.'],
+            'Chinese' => ['本课程介绍如何进行数学运算以及求解简单的方程。', '本课程介绍如何进行数学运算以及求解简单的方程。'],
+            'long Chinese sentence without spaces' => ['本课程介绍如何进行数学运算以及求解简单的方程并通过实际例子来理解加法和减法的基本原理。', '本课程介绍如何进行数学运算以及求解简单的方程并通过实际例子来理解加法和减法的基本原理。'],
+            'Hindi combining marks' => ['यह पाठ संख्याओं के जोड़ और घटाव को समझाता है।', 'यह पाठ संख्याओं के जोड़ और घटाव को समझाता है।'],
+            'page breaks' => ["Addition combines numbers.\fSubtraction removes numbers.", "Addition combines numbers.\n\nSubtraction removes numbers."],
+        ];
+    }
+
+    #[DataProvider('readableDocuments')]
+    public function test_readable_documents_are_preserved_by_full_and_chunked_extraction(string $source, string $expected): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('lesson.txt', $source);
+        $path = Storage::disk('local')->path('lesson.txt');
+        $extractor = app(DocumentTextExtractor::class);
+
+        $this->assertSame($expected, $extractor->extract($path, 'txt'));
+        $this->assertSame($expected, implode('', iterator_to_array($extractor->chunks($path, 'txt'))));
+    }
+
+    public function test_encoded_text_remains_intact_across_stream_and_lesson_chunk_boundaries(): void
+    {
+        Storage::fake('local');
+        $source = str_repeat("An equation relates numerical expressions. Café examples explain addition.\n\n", 1500);
+        Storage::disk('local')->put('lesson.txt', mb_convert_encoding("\u{FEFF}".$source, 'UTF-16LE', 'UTF-8'));
+        $path = Storage::disk('local')->path('lesson.txt');
+        $extractor = app(DocumentTextExtractor::class);
+
+        $this->assertSame(rtrim($source), $extractor->extract($path, 'txt'));
+        $this->assertSame(rtrim($source), implode('', iterator_to_array($extractor->chunks($path, 'txt'))));
     }
 }
