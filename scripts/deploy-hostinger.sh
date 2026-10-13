@@ -55,6 +55,12 @@ if [[ ! -f "$shared_path/.env" ]]; then
 fi
 
 chmod 600 "$shared_path/.env"
+# Shared hosting has no persistent queue worker; process jobs after each response.
+if grep -q '^QUEUE_CONNECTION=' "$shared_path/.env"; then
+    sed -i 's/^QUEUE_CONNECTION=.*/QUEUE_CONNECTION=deferred/' "$shared_path/.env"
+else
+    printf '\nQUEUE_CONNECTION=deferred\n' >> "$shared_path/.env"
+fi
 "$php_bin" -r 'if (PHP_VERSION_ID < 80401 || ! extension_loaded("pdo_mysql")) { fwrite(STDERR, "Select PHP 8.4.1+ with pdo_mysql in Hostinger, including the SSH PHP binary.\n"); exit(1); }'
 
 mkdir -p "$release_path" "$shared_path/storage/app/private" "$shared_path/storage/app/public" \

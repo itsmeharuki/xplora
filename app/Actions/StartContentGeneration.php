@@ -21,7 +21,7 @@ class StartContentGeneration
             }
             $id = (string) Str::uuid();
             Cache::put('generation:'.$id, [
-                'user_id' => $user->id, 'status' => 'queued', 'message' => 'Queued. Generation will begin when a worker is available.',
+                'user_id' => $user->id, 'status' => 'queued', 'message' => 'Preparing lesson content from the uploaded module…',
                 'progress' => 0, 'created_at' => now()->toIso8601String(),
             ], now()->addHour());
             Cache::put($key, $id, now()->addMinutes(15));
