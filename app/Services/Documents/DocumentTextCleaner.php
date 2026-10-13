@@ -20,6 +20,10 @@ class DocumentTextCleaner
         $text = str_replace(['ﬀ', 'ﬁ', 'ﬂ', 'ﬃ', 'ﬄ', "\u{00AD}", "\u{200B}", "\u{FEFF}"], ['ff', 'fi', 'fl', 'ffi', 'ffl', '', ' ', ''], $text);
         $text = preg_replace('/[\p{Zs}\t]+/u', ' ', $text) ?? $text;
 
+        if (! $this->hasExcessivePrivateUseCharacters($text)) {
+            $text = preg_replace('/\p{Co}/u', ' ', $text) ?? $text;
+        }
+
         $text = preg_replace('/(?<=\p{L}{2})-\n[ \t]*(?=\p{Ll}{2})/u', '', $text) ?? $text;
 
         return preg_replace('/(?<=\p{Ll})\n[ \t]*(?=\p{Ll})/u', ' ', $text) ?? $text;
@@ -27,7 +31,15 @@ class DocumentTextCleaner
 
     public function hasEncodingArtifacts(string $text): bool
     {
-        return ! mb_check_encoding($text, 'UTF-8') || preg_match('/[\x{FFFD}\p{Co}\x00-\x08\x0B\x0E-\x1F]|\(cid:\d+\)|(?:Ã|Â)[\x{0080}-\x{00BF}]|â€[™œž“”˜]/u', $text) === 1;
+        return ! mb_check_encoding($text, 'UTF-8') || $this->hasExcessivePrivateUseCharacters($text)
+            || preg_match('/[\x{FFFD}\x00-\x08\x0B\x0E-\x1F]|\(cid:\d+\)|(?:Ã|Â)[\x{0080}-\x{00BF}]|â€[™œž“”˜]/u', $text) === 1;
+    }
+
+    private function hasExcessivePrivateUseCharacters(string $text): bool
+    {
+        $count = preg_match_all('/\p{Co}/u', $text);
+
+        return $count === false || $count > intdiv(mb_strlen($text), 1000);
     }
 
     public function readableWord(string $word): bool

@@ -213,6 +213,17 @@ class ModuleContentQualityTest extends TestCase
         }
     }
 
+    public function test_sparse_private_use_font_glyphs_are_cleaned_but_dense_glyph_corruption_is_rejected(): void
+    {
+        $cleaner = app(DocumentTextCleaner::class);
+        $sentence = 'A polynomial combines mathematical terms with integer powers. ';
+        $source = str_repeat($sentence, 100).'A polynomial'."\u{E000}".'equation combines terms. '.str_repeat($sentence, 100);
+
+        $this->assertSame(str_replace("\u{E000}", ' ', $source), $cleaner->clean($source));
+        $this->assertFalse($cleaner->garbled($cleaner->clean($source)));
+        $this->assertTrue($cleaner->garbled(str_repeat("\u{E000}", 10)));
+    }
+
     /** @return array<string, array{string, string}> */
     public static function readableDocuments(): array
     {
