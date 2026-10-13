@@ -72,6 +72,19 @@ class TopicDocumentSyncTest extends TestCase
         $this->actingAs(User::factory()->contentAdmin()->create())->postJson($url)->assertNotFound();
     }
 
+    public function test_sync_reports_document_extraction_as_running_instead_of_queued(): void
+    {
+        config()->set('xplora.ai.pipeline', true);
+        $topic = $this->makeTopic($this->makeTerm(), ['document' => ['path' => 'module.txt', 'status' => 'processing']]);
+
+        $this->actingAs(User::factory()->contentAdmin()->create())
+            ->getJson('/admin/topics/'.$topic->id.'/document/sync')
+            ->assertOk()
+            ->assertJsonPath('status', 'running')
+            ->assertJsonPath('progress', 10)
+            ->assertJsonPath('message', 'Reading the uploaded module and preparing its lesson sections…');
+    }
+
     public function test_failed_question_batches_keep_prepared_questions_and_return_a_useful_error(): void
     {
         Storage::fake('local');

@@ -142,11 +142,25 @@ class SyncTopicDocument
             $complete = ($source->document['pipeline_version'] ?? null) === 'v1' && ! ($source->document['auto_publish'] ?? false)
                 && $quiz !== null && $quiz->questions()->count() >= GenerateTopicEvaluation::requiredQuestionCount($source)
                 && $game !== null && $game->rounds() !== [];
-            $status = $generation['status'] ?? (($source->document['status'] ?? null) === 'failed' ? 'failed' : 'queued');
+            $documentStatus = $source->document['status'] ?? null;
+            $status = $generation['status'] ?? match ($documentStatus) {
+                'failed' => 'failed',
+                'processing' => 'running',
+                default => 'queued',
+            };
             $status = $status === 'completed' ? ($complete ? 'completed' : 'failed') : $status;
+            $progress = $generation['progress'] ?? ($complete ? 100 : ($documentStatus === 'processing' ? 10 : 0));
+            $message = $generation['message'] ?? match ($status) {
+                'running' => $documentStatus === 'processing'
+                    ? 'Reading the uploaded module and preparing its lesson sections…'
+                    : 'Preparing lessons, assessment questions, and practice games…',
+                'failed' => $source->document['error'] ?? 'Preparation could not finish. Retry module preparation.',
+                'completed' => 'Lessons, flashcards, matching games, and quiz are ready.',
+                default => 'Queued for background document and module preparation.',
+            };
 
-            return ['status' => $generation === [] && $complete ? 'completed' : $status, 'progress' => $generation['progress'] ?? ($complete ? 100 : 0),
-                'message' => $generation['message'] ?? ($complete ? 'Lessons, flashcards, matching games, and quiz are ready.' : 'Queued for background document and module preparation.'),
+            return ['status' => $generation === [] && $complete ? 'completed' : $status, 'progress' => $progress,
+                'message' => $message,
                 'error' => $status === 'failed' ? ($source->document['error'] ?? $generation['message'] ?? 'Preparation could not finish. Retry to continue.') : null,
                 'categories' => [], 'background' => true];
         }
