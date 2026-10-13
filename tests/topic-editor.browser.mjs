@@ -149,7 +149,8 @@ try {
         await overflowCheck();
         await page.goto('http://xplora.test/admin/assessments');
         await page.waitForSelector('main details summary');
-        await page.click('main details summary');
+        await page.locator('main details summary').click();
+        await page.waitForSelector('main details[open]');
         await checkReadMore('main', 'question 1');
         assert.equal(await page.$$eval('[aria-label="Assessment questions"] > li', (items) => items.length), 5);
         await page.locator('main nav[aria-label="Pagination"] button:last-child').click();

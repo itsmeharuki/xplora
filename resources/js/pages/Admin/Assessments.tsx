@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import useContentGeneration from '@/lib/useContentGeneration';
 import type { SharedProps } from '@/types';
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
 import SearchBar from '@/components/ui/SearchBar';
+import { Input } from '@/components/ui/FormField';
 import AdminLayout from '@/layouts/AdminLayout';
 
 interface TermGroup {
@@ -38,6 +39,7 @@ export default function Assessments({ terms, filters }: { terms: TermGroup[]; fi
                 {term.assessments.map((exam) => <div key={exam.id} className="mt-4 border-t border-line pt-4">
                     <div className="flex flex-wrap items-center gap-2"><h3 className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">{exam.title}</h3><Badge tone={exam.status === 'published' ? 'green' : 'gray'}>{exam.status}</Badge></div>
                     <p className="mt-1 text-xs text-muted">{exam.questions_count} questions · pass at {exam.passing_score}% · section completion required</p>
+                    <PassingScore key={`${exam.id}:${exam.passing_score}`} exam={exam} />
                     <details className="mt-3">
                         <summary className="cursor-pointer font-semibold text-primary-dark">Preview generated questions and answers</summary>
                         <div className="mt-4"><QuestionPreview key={exam.id} questions={exam.questions} /></div>
@@ -46,4 +48,17 @@ export default function Assessments({ terms, filters }: { terms: TermGroup[]; fi
             </Card>)}
         </div>
     </AdminLayout>;
+}
+
+function PassingScore({ exam }: { exam: TermGroup['assessments'][number] }) {
+    const form = useForm({ passing_score: String(exam.passing_score) });
+    return <form className="mt-4 flex flex-col items-start gap-3 sm:flex-row sm:items-end" onSubmit={(event) => {
+        event.preventDefault();
+        form.put(`/admin/assessments/${exam.id}`, { preserveScroll: true });
+    }}>
+        <Input id={`exam-score-${exam.id}`} label="Passing score (%)" type="number" required min={0} max={100} step={1}
+            className="sm:max-w-64" value={form.data.passing_score} onChange={(event) => form.setData('passing_score', event.target.value)} error={form.errors.passing_score} />
+        <Button type="submit" loading={form.processing}>Save passing score</Button>
+        {form.recentlySuccessful && <p role="status" className="text-sm text-primary-dark">Saved.</p>}
+    </form>;
 }

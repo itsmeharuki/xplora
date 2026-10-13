@@ -3,6 +3,7 @@ import { CaretLeft, CaretRight, Check, Circle, Trophy } from '@phosphor-icons/re
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import MathText from '@/components/MathText';
+import LessonContent from '@/components/LessonContent';
 import GenerationStatus from '@/components/GenerationStatus';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -433,9 +434,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                         {sections[step]?.title && (
                                             <h3 className="mt-1 font-bold text-ink">{sections[step].title}</h3>
                                         )}
-                                        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink">
-                                            <MathText text={sections[step]?.body ?? ''} display="inline" />
-                                        </p>
+                                        <div className="mt-5"><LessonContent text={sections[step]?.body ?? ''} /></div>
                                     </section>
 
                                     {/* Reading meter — only in guided mode, and only while the
@@ -663,11 +662,11 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                 submitUrl={`${baseUrl}/activity`}
                                 initialBestScore={localProgress.activity_best_score}
                                 initiallyCompleted={localProgress.activity_completed}
-                                onResult={(completed) => {
-                                    setGameCompleted(completed || localProgress.activity_completed);
+                                onResult={(completed, activityCompleted) => {
+                                    setGameCompleted(activityCompleted || localProgress.activity_completed);
                                     setLocalProgress((current) => ({
                                         ...current,
-                                        activity_completed: current.activity_completed || completed,
+                                        activity_completed: current.activity_completed || activityCompleted,
                                         completed: current.completed || completed,
                                     }));
                                 }}

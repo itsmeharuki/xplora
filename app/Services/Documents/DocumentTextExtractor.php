@@ -3,6 +3,7 @@
 namespace App\Services\Documents;
 
 use DOMDocument;
+use DOMNode;
 use DOMXPath;
 use Generator;
 use RuntimeException;
@@ -182,14 +183,7 @@ class DocumentTextExtractor
                     if ($paragraph === false) {
                         throw new RuntimeException('The Word document paragraph could not be read.');
                     }
-                    $xpath = new DOMXPath($document);
-                    $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
-                    $text = '';
-                    foreach ($xpath->query('.//w:t | .//w:tab | .//w:br', $paragraph) as $node) {
-                        $text .= match ($node->localName) {
-                            'tab' => "\t", 'br' => "\n", default => $node->textContent,
-                        };
-                    }
+                    $text = $this->wordText($paragraph);
                     if (trim($text) !== '') {
                         yield ($first ? '' : "\n\n").$text;
                         $first = false;
@@ -252,17 +246,61 @@ class DocumentTextExtractor
         $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
         $paragraphs = [];
         foreach ($xpath->query('//w:body//w:p') as $paragraph) {
-            $text = '';
-            foreach ($xpath->query('.//w:t | .//w:tab | .//w:br', $paragraph) as $node) {
-                $text .= match ($node->localName) {
-                    'tab' => "\t", 'br' => "\n", default => $node->textContent,
-                };
-            }
+            $text = $this->wordText($paragraph);
             if (trim($text) !== '') {
                 $paragraphs[] = $text;
             }
         }
 
         return implode("\n\n", $paragraphs);
+    }
+
+    /** Preserve Word text runs and native equations without joining their operands. */
+    private function wordText(DOMNode $node): string
+    {
+        $word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+        $math = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+        if ($node->namespaceURI === $word) {
+            if ($node->localName === 't') {
+                return $node->textContent;
+            }
+            if (in_array($node->localName, ['del', 'instrText'], true)) {
+                return '';
+            }
+            if (in_array($node->localName, ['tab', 'br', 'cr', 'noBreakHyphen'], true)) {
+                return match ($node->localName) {
+                    'tab' => ' ', 'noBreakHyphen' => '-', default => "\n",
+                };
+            }
+        }
+        if ($node->namespaceURI === $math && $node->localName === 't') {
+            return $node->textContent;
+        }
+        $parts = [];
+        $text = '';
+        foreach ($node->childNodes as $child) {
+            if ($child->nodeType === XML_ELEMENT_NODE) {
+                $content = $this->wordText($child);
+                $parts[$child->localName][] = $content;
+                $text .= $content;
+            }
+        }
+        $part = fn (string $name): string => implode('', $parts[$name] ?? []);
+        if ($node->namespaceURI === $math) {
+            $expression = match ($node->localName) {
+                'f' => '('.$part('num').')/('.$part('den').')',
+                'sSup' => $part('e').'^('.$part('sup').')',
+                'sSub' => $part('e').'_('.$part('sub').')',
+                'sSubSup' => $part('e').'_('.$part('sub').')^('.$part('sup').')',
+                'rad' => $part('deg') === '' ? 'sqrt('.$part('e').')' : 'root('.$part('deg').', '.$part('e').')',
+                'd' => '('.implode(', ', $parts['e'] ?? []).')',
+                default => null,
+            };
+            if ($expression !== null) {
+                return $expression;
+            }
+        }
+
+        return $node->namespaceURI === $math && $node->localName === 'oMath' ? ' '.$text.' ' : $text;
     }
 }

@@ -24,7 +24,7 @@ export default function QuestionRenderer({
         return (
         <fieldset>
             <legend className="mb-4 text-lg font-semibold leading-snug text-ink sm:text-xl">
-                <MathText text={question.prompt} />
+                <MathText text={question.prompt} display="problem" />
             </legend>
             <div className="grid gap-3">
                     {question.choices.map((choice, position) => {
@@ -34,7 +34,7 @@ export default function QuestionRenderer({
                             <label
                                 key={choice.id}
                                 className={cn(
-                                    'flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-medium transition',
+                                    'flex min-h-14 cursor-pointer focus-within:ring-4 focus-within:ring-primary/25 items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-medium transition',
                                     selected
                                         ? 'border-primary bg-primary-light text-primary-dark ring-2 ring-primary/30'
                                         : 'border-line bg-white text-ink hover:border-primary/50',
@@ -69,7 +69,7 @@ export default function QuestionRenderer({
         return (
         <fieldset>
             <legend className="mb-4 text-lg font-semibold leading-snug text-ink sm:text-xl">
-                <MathText text={question.prompt} />
+                <MathText text={question.prompt} display="problem" />
             </legend>
             <div className="grid grid-cols-2 gap-3">
                     {[
@@ -82,7 +82,7 @@ export default function QuestionRenderer({
                             <label
                                 key={option.value}
                                 className={cn(
-                                    'flex min-h-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border px-4 py-3 text-sm font-bold transition',
+                                    'flex min-h-20 cursor-pointer focus-within:ring-4 focus-within:ring-primary/25 flex-col items-center justify-center gap-1 rounded-2xl border px-4 py-3 text-sm font-bold transition',
                                     selected
                                         ? 'border-primary bg-primary-light text-primary-dark ring-2 ring-primary/30'
                                         : 'border-line bg-white text-ink hover:border-primary/50',
@@ -111,19 +111,19 @@ export default function QuestionRenderer({
         return (
             <div>
                 <label htmlFor={`question-${question.id}`} className="mb-4 block text-lg font-semibold leading-snug text-ink sm:text-xl">
-                    <MathText text={question.prompt} />
+                    <MathText text={question.prompt} display="problem" />
                 </label>
                 <input
                     id={`question-${question.id}`}
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
-                    placeholder="Type your answer"
+                    placeholder="Enter your final answer"
                     value={value === null ? '' : String(value)}
                     onChange={(event) => onChange(event.target.value === '' ? null : event.target.value)}
                     className="w-full rounded-2xl border-2 border-line bg-canvas px-4 py-4 text-center text-2xl font-bold tracking-wide text-ink placeholder:text-lg placeholder:font-normal placeholder:text-muted/60 focus:border-primary focus:bg-white focus:outline-none focus:ring-4 focus:ring-primary/15 sm:max-w-xs sm:text-left"
                 />
-                <p className="mt-2 text-xs text-muted">Tip: use the scratchpad if you need to work it out.</p>
+                <p className="mt-2 text-xs text-muted">Use a minus sign for negative answers and a decimal point for decimals.</p>
             </div>
         );
     }
@@ -131,7 +131,7 @@ export default function QuestionRenderer({
     return (
         <div>
             <label htmlFor={`question-${question.id}`} className="mb-4 block text-lg font-semibold leading-snug text-ink sm:text-xl">
-                <MathText text={question.prompt} />
+                <MathText text={question.prompt} display="problem" />
             </label>
             <input
                 id={`question-${question.id}`}

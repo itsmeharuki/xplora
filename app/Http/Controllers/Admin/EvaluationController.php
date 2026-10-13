@@ -36,6 +36,12 @@ class EvaluationController extends Controller
             $evaluation->update($validated);
         }
 
+        if (! $request->boolean('regenerate') && $evaluation->questions()->exists()) {
+            $audit->handle($request->user(), 'evaluation.updated', 'topic', $topic->id, $validated);
+
+            return back()->with('success', 'Assessment settings saved.');
+        }
+
         if ($request->boolean('background')) {
             $id = app(StartContentGeneration::class)->handle($request->user(), 'evaluation', $topic->id, ['force' => $request->boolean('regenerate'), 'prepare_exam' => true]);
             $audit->handle($request->user(), 'evaluation.updated', 'topic', $topic->id, ['title' => $evaluation->title]);

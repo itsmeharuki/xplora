@@ -32,12 +32,12 @@ export default function AnswerFeedback({ answers }: { answers: ResultAnswer[] })
             {answers.map((answer, index) => (
                 <li key={`${answer.question_id}-${index}`}>
                     <Card>
-                        <div className="flex items-start justify-between gap-3">
-                            <p className="font-semibold text-ink">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <p className="min-w-0 flex-1 basis-56 font-semibold text-ink">
                                 <span className="mr-2 text-muted">Q{index + 1}.</span>
                                 <MathText
                                     text={answer.prompt ?? 'Question removed since this attempt'}
-                                    display="inline"
+                                    display="problem"
                                 />
                             </p>
                             <span
@@ -58,15 +58,15 @@ export default function AnswerFeedback({ answers }: { answers: ResultAnswer[] })
                             </span>
                         </div>
 
-                        <dl className="mt-3 space-y-1 text-sm">
-                            <div className="flex gap-2">
+                        <dl className="mt-4 space-y-4 text-sm">
+                            <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
                                 <dt className="font-semibold text-muted">Your answer:</dt>
                                 <dd className={cn('font-medium', answer.is_correct ? 'text-primary-dark' : 'text-red-700')}>
                                     <MathText text={answer.your_answer} display="inline" />
                                 </dd>
                             </div>
                             {!answer.is_correct && (
-                                <div className="flex gap-2">
+                                <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
                                     <dt className="font-semibold text-muted">Correct answer:</dt>
                                     <dd className="font-medium text-primary-dark">
                                         <MathText text={answer.correct_answer} display="inline" />
@@ -74,15 +74,15 @@ export default function AnswerFeedback({ answers }: { answers: ResultAnswer[] })
                                 </div>
                             )}
                             {answer.explanation && (
-                                <div className="flex gap-2">
-                                    <dt className="font-semibold text-muted">Why:</dt>
-                                    <dd className="text-ink">
+                                <div className="rounded-xl border border-primary/15 bg-canvas p-4">
+                                    <dt className="mb-3 font-semibold text-primary-dark">Worked solution</dt>
+                                    <dd className="leading-7 text-ink">
                                         <MathText text={answer.explanation} display="inline" />
                                     </dd>
                                 </div>
                             )}
                             {answer.topic && (
-                                <div className="flex gap-2">
+                                <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
                                     <dt className="font-semibold text-muted">Topic:</dt>
                                     <dd className="text-ink">{answer.topic}</dd>
                                 </div>

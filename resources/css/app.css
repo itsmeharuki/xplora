@@ -1,5 +1,22 @@
 @import 'tailwindcss';
 
+.math-formula { font-family: 'Cambria Math', 'STIX Two Math', math; }
+.math-display, .math-workspace-banner, .solution-paper {
+    background-image: linear-gradient(rgb(20 107 69 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(20 107 69 / 0.05) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+.lesson-content { word-spacing: 0.035em; }
+.lesson-content > p > span { line-height: 2; }
+.constellation-header {
+    background-color: #104b3a;
+    background-image: radial-gradient(circle at 20% 30%, rgb(255 255 255 / 0.25) 1px, transparent 2px), radial-gradient(ellipse at top right, #287b64, transparent 65%);
+    background-size: 31px 37px, 100% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .constellation-celebration > svg { animation: sticker-pop 600ms ease-out both; }
+    .math-display { animation: field-enter 250ms ease-out both; }
+}
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../**/*.tsx';

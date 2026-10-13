@@ -1,146 +1,98 @@
-import { Fragment } from 'react';
+import { createElement, Fragment, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-/**
- * Question text is full of math (`Solve 2x + 4 = 10.`), but rendered as flat
- * prose it just reads like more words to skip. MathText finds equations and
- * expressions and gives them a formula treatment — a bordered chip inline, or
- * a big display box when the whole string *is* the formula (game rounds).
- *
- * Detection is intentionally conservative: a match must contain `=` or an
- * operator other than `-`, so hyphenated words ("well-known") never chip.
- */
+const ATOM = '(?:sqrt\\([^()]+\\)|\\([^()]+\\)|[−-]?\\d+(?:\\.\\d+)?[a-zA-Z]?|[a-zA-Zπθ][²³]?|[?□])';
+const FORMULA = new RegExp('(?<![\\w])' + ATOM + '(?:\\s*[=+−×÷*/^_<>≤≥-]\\s*' + ATOM + ')+(?![\\w])|\\bsqrt\\([^()]+\\)|\\b(?:\\d+(?:\\.\\d+)?°|[a-zA-Z0-9]+[²³])', 'g');
+const mathNode = (name: string, ...children: ReactNode[]): ReactNode => createElement(name, null, ...children);
 
-const EXPRESSION = String.raw`(?<![\w-])[A-Za-z0-9²³°]+(?:\s*[=+\-×÷*/^]\s*[A-Za-z0-9²³°().]+)+(?![\w-])`;
-const FUNCTION_CALL = String.raw`\b[A-Za-z]\([^()]*\d[^()]*\)`;
-// Standalone degree/superscript tokens: "50°", "cm²".
-const DEGREE = String.raw`(?:\d+(?:\.\d+)?°|[A-Za-z]+\d*[²³])`;
-const PATTERN = new RegExp(`${EXPRESSION}|${FUNCTION_CALL}|${DEGREE}`, 'g');
-
-/** A match only counts as math when it has `=` or a real operator (not just a hyphen). */
-const QUALIFIES = /[=+×÷*/^°]|²|³/;
-
-/** Leading verbs that carry no meaning of their own — "Solve", "What is" —
- *  so a prompt like "Solve 2x + 4 = 10." can still promote to a display box. */
-const LEAD_IN = /^(?:solve|find|calculate|compute|evaluate|simplify|determine|what is|what's|is|are|if)\b[\s:]*$/i;
-
-/** Prose that is only decoration ("Solve ", ".", "?") never blocks promotion. */
-const isDecorative = (prose: string) =>
-    prose === '' || LEAD_IN.test(prose) || /^[\s.,;:!?'"()…]+$/u.test(prose);
-
-interface Piece {
-    text: string;
-    kind: 'prose' | 'equation' | 'expression';
-}
-
-function splitMath(text: string): Piece[] {
-    const pieces: Piece[] = [];
-    let last = 0;
-
-    PATTERN.lastIndex = 0;
-    let match = PATTERN.exec(text);
-
-    while (match !== null) {
-        // Drop trailing sentence punctuation: "10." should chip as "10".
-        const stripped = match[0].replace(/\.+$/, '');
-        const start = match.index;
-        const end = start + stripped.length;
-
-        if (stripped.length > 0 && QUALIFIES.test(stripped)) {
-            if (start > last) pieces.push({ text: text.slice(last, start), kind: 'prose' });
-            pieces.push({
-                text: stripped,
-                kind: stripped.includes('=') ? 'equation' : 'expression',
-            });
-            last = end;
-            PATTERN.lastIndex = end;
+/** Native MathML keeps fractions, powers and roots readable without remote scripts. */
+function formula(text: string): ReactNode {
+    const normalized = text.replace(/²/g, '^2').replace(/³/g, '^3').replace(/−/g, '-');
+    const tokens = normalized.match(/sqrt|\d+(?:\.\d+)?|[a-zA-Zπθ]|[=+\-×÷*/^_()<>≤≥?□°]/g) ?? [];
+    if (tokens.join('') !== normalized.replace(/\s/g, '') || tokens.length > 200) return text;
+    let position = 0;
+    let depth = 0;
+    const atom = (): ReactNode => {
+        if (++depth > 24) throw new Error('Expression too deep');
+        const token = tokens[position++];
+        let result: ReactNode;
+        if (token === '(') {
+            const inside = row(true);
+            if (tokens[position++] !== ')') throw new Error('Unclosed group');
+            result = mathNode('mrow', mathNode('mo', '('), inside, mathNode('mo', ')'));
+        } else if (token === 'sqrt') {
+            if (tokens[position++] !== '(') throw new Error('Missing root');
+            result = mathNode('msqrt', row(true));
+            if (tokens[position++] !== ')') throw new Error('Unclosed root');
+        } else if (token === '-' || token === '+') {
+            result = mathNode('mrow', mathNode('mo', token === '-' ? '−' : '+'), atom());
+        } else if (token && /^\d/.test(token)) {
+            result = mathNode('mn', token);
+        } else if (token && /^[a-zA-Zπθ]$/.test(token)) {
+            result = mathNode('mi', token);
+        } else if (token === '?' || token === '□') {
+            result = mathNode('mo', token);
         } else {
-            // Hyphen-only match: skip past this position and keep scanning.
-            PATTERN.lastIndex = start + 1;
+            throw new Error('Unsupported notation');
         }
-
-        match = PATTERN.exec(text);
+        depth--;
+        return result;
+    };
+    const term = (): ReactNode => {
+        let result = atom();
+        while (tokens[position] === '^' || tokens[position] === '_') {
+            const operator = tokens[position++];
+            result = mathNode(operator === '^' ? 'msup' : 'msub', result, atom());
+        }
+        return result;
+    };
+    const row = (group = false): ReactNode => {
+        const items: ReactNode[] = [];
+        while (position < tokens.length && !(group && tokens[position] === ')')) {
+            const token = tokens[position];
+            if (/^[=+×÷*<>≤≥°-]$/.test(token) && items.length > 0) {
+                position++;
+                items.push(mathNode('mo', token === '*' ? '×' : token === '-' ? '−' : token));
+            } else {
+                let item = term();
+                while (tokens[position] === '/') {
+                    position++;
+                    item = mathNode('mfrac', item, term());
+                }
+                items.push(item);
+            }
+        }
+        return mathNode('mrow', ...items);
+    };
+    try {
+        const content = row();
+        return createElement('math', { 'aria-label': text, className: 'math-formula' }, content);
+    } catch {
+        return text;
     }
-
-    if (last < text.length) pieces.push({ text: text.slice(last), kind: 'prose' });
-
-    return pieces;
 }
 
-export default function MathText({
-    text,
-    display = 'auto',
-    className,
-}: {
+export default function MathText({ text, display = 'auto', className }: {
     text: string | null | undefined;
-    /**
-     * `auto` promotes a string that is *entirely* one formula (e.g. a game
-     * round prompt) to a display box; `inline`/`block` force the treatment.
-     */
-    display?: 'auto' | 'inline' | 'block';
+    display?: 'auto' | 'inline' | 'block' | 'problem';
     className?: string;
 }) {
     if (!text) return null;
-
-    const pieces = splitMath(text);
-
-    const mathChars = pieces
-        .filter((piece) => piece.kind !== 'prose')
-        .reduce((total, piece) => total + piece.text.replace(/\s/g, '').length, 0);
-    const totalChars = text.replace(/\s/g, '').length;
-
-    // Whole-string formula, or a one-word instruction wrapped around one:
-    // both deserve the display treatment in a game/question hero spot.
-    const wholeIsFormula =
-        (pieces.length === 1 && pieces[0].kind !== 'prose' && pieces[0].text === text.trim()) ||
-        (pieces.filter((piece) => piece.kind === 'prose').every((piece) =>
-            isDecorative(piece.text.trim()),
-        ) &&
-            pieces.some((piece) => piece.kind === 'equation') &&
-            totalChars > 0 &&
-            mathChars / totalChars >= 0.5);
-
-    const asDisplay =
-        display === 'block' || (display === 'auto' && wholeIsFormula);
-
-    if (asDisplay) {
-        return (
-            <span
-                className={cn(
-                    'block rounded-2xl border border-primary/30 bg-primary-light/60 px-4 py-3.5 font-math font-bold tracking-tight text-primary-dark',
-                    'text-[1.15em]',
-                    className,
-                )}
-            >
-                {pieces.map((piece, index) => (
-                    <Fragment key={index}>{piece.text}</Fragment>
-                ))}
-            </span>
-        );
+    const pieces: { text: string; math: boolean }[] = [];
+    let last = 0;
+    for (const match of text.matchAll(FORMULA)) {
+        if (match.index > last) pieces.push({ text: text.slice(last, match.index), math: false });
+        pieces.push({ text: match[0], math: true });
+        last = match.index + match[0].length;
     }
-
-    return (
-        <span className={className}>
-            {pieces.map((piece, index) => {
-                if (piece.kind === 'prose') {
-                    return <Fragment key={index}>{piece.text}</Fragment>;
-                }
-
-                return (
-                    <span
-                        key={index}
-                        className={cn(
-                            'mx-0.5 inline-block rounded-lg border px-1.5 py-0.5 font-math font-semibold tracking-tight',
-                            'align-baseline text-[1.08em]',
-                            piece.kind === 'equation'
-                                ? 'border-primary/30 bg-primary-light/70 text-primary-dark'
-                                : 'border-line bg-canvas text-ink',
-                        )}
-                    >
-                        {piece.text}
-                    </span>
-                );
-            })}
-        </span>
-    );
+    if (last < text.length) pieces.push({ text: text.slice(last), math: false });
+    const whole = pieces.filter((piece) => !piece.math).every((piece) => /^(?:(?:solve|calculate|evaluate|simplify|find)\s*)?[\s.:?!]*$/i.test(piece.text));
+    return <span className={cn('whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]', className)}>
+        {pieces.map((piece, index) => piece.math ? <span key={index} className={cn(
+            'font-math text-primary-dark',
+            display === 'block' || display === 'problem' || (display === 'auto' && whole)
+                ? 'math-display my-4 block max-w-full overflow-x-auto rounded-2xl border border-primary/20 bg-primary-light/40 px-5 py-6 text-center text-2xl sm:text-3xl'
+                : 'mx-1 inline-block max-w-full overflow-x-auto align-middle text-[1.12em]',
+        )}>{formula(piece.text)}</span> : <Fragment key={index}>{piece.text}</Fragment>)}
+    </span>;
 }

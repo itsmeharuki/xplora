@@ -30,9 +30,9 @@ class RuleBasedGameGenerator
             $questions = $topic->questions()->with('choices')->where('status', 'published')->get();
         }
 
-        $rounds = [];
+        $rounds = array_slice($this->fromLesson($topic), 0, $limit);
 
-        foreach ($questions as $question) {
+        foreach ($questions->sortBy(fn (Question $question): int => $question->type === QuestionType::Numeric ? 1 : 0) as $question) {
             if (count($rounds) >= $limit) {
                 break;
             }
@@ -42,14 +42,6 @@ class RuleBasedGameGenerator
             if ($round !== null) {
                 $rounds[] = $round;
             }
-        }
-
-        foreach ($this->fromLesson($topic) as $round) {
-            if (count($rounds) >= $limit) {
-                break;
-            }
-
-            $rounds[] = $round;
         }
 
         return $rounds;
@@ -147,14 +139,14 @@ class RuleBasedGameGenerator
         $rounds = [];
 
         foreach ($lesson->sections as $section) {
-            if (! preg_match_all('~(\d+(?:\.\d+)?)\s*([+\-*/×÷x])\s*(\d+(?:\.\d+)?)~u', $section->body, $matches, PREG_SET_ORDER)) {
+            if (! preg_match_all('~(?<![\p{L}\d.])(-?\d+(?:\.\d+)?)\s*([+−\-*/×÷])\s*(-?\d+(?:\.\d+)?)(?:\s*=\s*(-?\d+(?:\.\d+)?))?(?![\p{L}\d]|\.\d)~u', $section->body, $matches, PREG_SET_ORDER)) {
                 continue;
             }
 
             foreach ($matches as $match) {
                 $left = (float) $match[1];
                 $right = (float) $match[3];
-                $operator = $match[2];
+                $operator = $match[2] === '−' ? '-' : $match[2];
 
                 $answer = match ($operator) {
                     '+' => $left + $right,
@@ -164,19 +156,24 @@ class RuleBasedGameGenerator
                     default => null,
                 };
 
-                if ($answer === null) {
+                if ($answer === null || (isset($match[4]) && abs($answer - (float) $match[4]) > 0.000001)) {
                     continue;
                 }
 
-                $answer = $this->tidy($answer);
-                $symbol = in_array($operator, ['*', 'x'], true) ? '×' : ($operator === '/' ? '÷' : $operator);
+                $symbol = in_array($operator, ['*', '×'], true) ? '×' : (in_array($operator, ['/', '÷'], true) ? '÷' : $operator);
+                $results = ['+' => $left + $right, '-' => $left - $right, '×' => $left * $right, '÷' => $right != 0.0 ? $left / $right : null];
+                $matching = array_filter($results, fn (?float $value): bool => $value !== null && abs($value - $answer) < 0.000001);
+                if (count($matching) !== 1) {
+                    continue;
+                }
+                $result = $match[4] ?? (string) round($answer, 8);
 
                 $rounds[] = [
-                    'type' => 'arithmetic',
-                    'prompt' => "{$this->tidy($left)} {$symbol} {$this->tidy($right)} = ?",
-                    'answer' => $answer,
-                    'options' => $this->numericOptions($answer),
-                    'explanation' => $section->title,
+                    'type' => 'multiple_choice',
+                    'prompt' => "Find the missing symbol: {$match[1]} □ {$match[3]} = {$result}",
+                    'answer' => $symbol,
+                    'options' => ['+', '-', '×', '÷'],
+                    'explanation' => 'Reconnect the module example: '.$match[0],
                 ];
 
                 if (count($rounds) >= 8) {

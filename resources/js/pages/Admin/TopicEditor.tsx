@@ -111,6 +111,7 @@ export default function TopicEditor({
     evaluation: { id: number; title: string; passing_score: number; status: string; questions_count: number; generator: string | null; is_current: boolean };
 }) {
     const documentForm = useForm({ document: null as File | null });
+    const assessmentForm = useForm({ title: evaluation.title, passing_score: String(evaluation.passing_score), status: evaluation.status });
     const upload = useDocumentUpload(document_max_bytes);
     const topicForm = useForm({
         term_id: topic.term_id,
@@ -621,6 +622,16 @@ export default function TopicEditor({
                         <div><dt className="text-xs text-muted">Passing score</dt><dd className="mt-1 font-semibold text-ink">{evaluation.passing_score}%</dd></div>
                         <div><dt className="text-xs text-muted">Preparation</dt><dd className="mt-1 font-semibold text-primary-dark">Automatic</dd></div>
                     </dl>
+                    <form className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:items-end" onSubmit={(event) => {
+                        event.preventDefault();
+                        assessmentForm.put(`/admin/topics/${topic.id}/evaluation`, { preserveScroll: true });
+                    }}>
+                        <Input id="evaluation-passing-score" label="Passing score (%)" type="number" min={0} max={100} step={1} required
+                            className="sm:max-w-64" value={assessmentForm.data.passing_score}
+                            onChange={(event) => assessmentForm.setData('passing_score', event.target.value)} error={assessmentForm.errors.passing_score} />
+                        <Button type="submit" loading={assessmentForm.processing}>Save passing score</Button>
+                        {assessmentForm.recentlySuccessful && <p role="status" className="text-sm font-semibold text-primary-dark">Passing score saved.</p>}
+                    </form>
                     {!evaluation.is_current && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{document ? 'Sync the module from Overview to update this assessment.' : 'Save your topic or lesson to update this assessment.'}</p>}
                     <div className="mt-6">
                         <QuestionPreview key={evaluation.id} questions={quizQuestions.map((question) => ({ ...question, answer: question.choices.find((choice) => choice.is_correct)?.label ?? question.correct_answer }))} />

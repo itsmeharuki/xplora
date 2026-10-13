@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Documents\DocumentTextCleaner;
 use App\Services\Documents\DocumentTextExtractor;
 use App\Services\Documents\SourceQuestionGenerator;
+use App\Services\Games\RuleBasedGameGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\BuildsCurriculum;
 use Tests\TestCase;
+use ZipArchive;
 
 class ModuleContentQualityTest extends TestCase
 {
@@ -215,6 +217,7 @@ class ModuleContentQualityTest extends TestCase
             'long Chinese sentence without spaces' => ['本课程介绍如何进行数学运算以及求解简单的方程并通过实际例子来理解加法和减法的基本原理。', '本课程介绍如何进行数学运算以及求解简单的方程并通过实际例子来理解加法和减法的基本原理。'],
             'Hindi combining marks' => ['यह पाठ संख्याओं के जोड़ और घटाव को समझाता है।', 'यह पाठ संख्याओं के जोड़ और घटाव को समझाता है।'],
             'page breaks' => ["Addition combines numbers.\fSubtraction removes numbers.", "Addition combines numbers.\n\nSubtraction removes numbers."],
+            'invisible word boundaries' => ["Read\u{200B}the\u{200B}complete example. A\u{2009}fraction\u{2002}represents\u{202F}a part.", 'Read the complete example. A fraction represents a part.'],
         ];
     }
 
@@ -240,5 +243,59 @@ class ModuleContentQualityTest extends TestCase
 
         $this->assertSame(rtrim($source), $extractor->extract($path, 'txt'));
         $this->assertSame(rtrim($source), implode('', iterator_to_array($extractor->chunks($path, 'txt'))));
+    }
+
+    public function test_word_equations_and_text_run_spacing_survive_full_and_streamed_imports(): void
+    {
+        Storage::fake('local');
+        $path = Storage::disk('local')->path('equations.docx');
+        $archive = new ZipArchive;
+        $archive->open($path, ZipArchive::CREATE);
+        $archive->addFromString('word/document.xml', <<<'XML'
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>
+<w:p><w:r><w:t xml:space="preserve">Read the </w:t></w:r><w:r><w:t>complete</w:t></w:r><w:r><w:tab/><w:t>example.</w:t><w:cr/><w:t>Keep both sides equal.</w:t></w:r></w:p>
+<w:p><w:r><w:t>Solve</w:t></w:r><m:oMath><m:r><m:t>2x + 4 = 10</m:t></m:r></m:oMath><w:r><w:t>for x.</w:t></w:r></w:p>
+<w:p><w:r><w:t>Fraction:</w:t></w:r><m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath></w:p>
+<w:p><w:r><w:t>Power:</w:t></w:r><m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></w:p>
+<w:p><w:r><w:t>Root:</w:t></w:r><m:oMath><m:rad><m:deg/><m:e><m:r><m:t>9</m:t></m:r></m:e></m:rad></m:oMath></w:p>
+</w:body></w:document>
+XML);
+        $archive->close();
+        $extractor = app(DocumentTextExtractor::class);
+
+        $full = $extractor->extract($path, 'docx');
+        $streamed = implode('', iterator_to_array($extractor->chunks($path, 'docx')));
+
+        foreach ([$full, $streamed] as $text) {
+            $this->assertStringContainsString("Read the complete example.\nKeep both sides equal.", $text);
+            $this->assertStringContainsString('Solve 2x + 4 = 10 for x.', $text);
+            $this->assertStringContainsString('Fraction: (1)/(2)', $text);
+            $this->assertStringContainsString('Power: x^(2)', $text);
+            $this->assertStringContainsString('Root: sqrt(9)', $text);
+        }
+    }
+
+    public function test_solving_questions_are_not_displaced_by_definition_recall(): void
+    {
+        $topic = $this->makeTopic($this->makeTerm(), ['document' => ['status' => 'ready']]);
+        $lesson = $this->makePublishedLesson($topic);
+        $lesson->sections()->create(['order' => 1, 'body' => implode(' ', array_map(fn (int $number): string => $number.' + 3 = '.($number + 3).'.', range(1, 20)))]);
+
+        $questions = app(SourceQuestionGenerator::class)->generate($topic, 15);
+
+        $this->assertCount(15, $questions);
+        $this->assertSame(['numeric'], array_values(array_unique(array_column($questions, 'type'))));
+    }
+
+    public function test_operator_games_use_verified_unambiguous_connections(): void
+    {
+        $topic = $this->makeTopic($this->makeTerm());
+        $lesson = $this->makePublishedLesson($topic);
+        $lesson->sections()->create(['order' => 1, 'body' => 'Connect the symbols: 3 + 4 = 7. 8 - 3 = 5. Ambiguous: 2 + 2 = 4. Incorrect: 3 + 4 = 9.']);
+
+        $rounds = app(RuleBasedGameGenerator::class)->generate($topic);
+
+        $this->assertSame(['+', '-'], array_column($rounds, 'answer'));
+        $this->assertSame(['Find the missing symbol: 3 □ 4 = 7', 'Find the missing symbol: 8 □ 3 = 5'], array_column($rounds, 'prompt'));
     }
 }

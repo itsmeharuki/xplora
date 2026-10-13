@@ -22,7 +22,7 @@ class GenerateTermAssessment
         $assessment ??= $term->assessments()->where('status', '!=', ContentStatus::Archived->value)->orderBy('id')->first();
         $hash = self::sourceHash($term);
         if (! $force && $assessment?->source_hash === $hash) {
-            $assessment->update(['status' => $attributes['status'] ?? ContentStatus::Published]);
+            $assessment->update(['status' => ContentStatus::Published, ...$attributes]);
 
             return $assessment;
         }
@@ -61,7 +61,7 @@ class GenerateTermAssessment
             }
             $assessment ??= $term->assessments()->where('status', '!=', ContentStatus::Archived->value)->orderBy('id')->first();
             if (! $force && $assessment?->fresh()?->source_hash === $hash) {
-                $assessment->update(['status' => $attributes['status'] ?? ContentStatus::Published]);
+                $assessment->update(['status' => ContentStatus::Published, ...$attributes]);
 
                 return $assessment->fresh();
             }
@@ -104,7 +104,7 @@ class GenerateTermAssessment
             ] : null,
         ])->all();
 
-        return hash('sha256', json_encode([$content, self::questionLimit(), (bool) config('xplora.documents.use_ai'), 'final-exam-v2-quality'], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$content, self::questionLimit(), (bool) config('xplora.documents.use_ai'), 'final-exam-v3-solving'], JSON_THROW_ON_ERROR));
     }
 
     public static function questionLimit(): int

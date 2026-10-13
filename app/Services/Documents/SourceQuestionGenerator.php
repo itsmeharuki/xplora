@@ -7,7 +7,7 @@ use Generator;
 
 class SourceQuestionGenerator
 {
-    public const VERSION = 'source-v2-quality';
+    public const VERSION = 'source-v3-solving';
 
     public function __construct(private readonly DocumentTextCleaner $cleaner) {}
 
@@ -19,7 +19,7 @@ class SourceQuestionGenerator
             return [];
         }
         $numeric = [...$this->arithmetic($topic, $limit, $finalExam), ...$this->linearEquations($topic, $limit, $finalExam)];
-        $questions = array_slice($numeric, 0, min($finalExam ? 20 : 10, $limit));
+        $questions = array_slice($numeric, 0, $limit);
         $definitions = $this->definitions($topic);
         $terms = array_column($definitions, 'term');
         foreach ($definitions as $definition) {

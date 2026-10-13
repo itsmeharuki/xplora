@@ -72,7 +72,7 @@ class GenerateTopicEvaluation
     {
         return hash('sha256', json_encode([
             TopicQuestionGenerator::content($topic, includeDraftLesson: ! $topic->isPublished()), self::questionLimit(),
-            $topic->document !== null && ! config('xplora.documents.use_ai') ? SourceQuestionGenerator::VERSION : 'ai-v2-quality',
+            $topic->document !== null && ! config('xplora.documents.use_ai') ? SourceQuestionGenerator::VERSION : 'ai-v3-solving',
         ], JSON_THROW_ON_ERROR));
     }
 

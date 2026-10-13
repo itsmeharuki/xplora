@@ -17,8 +17,8 @@ class DocumentTextCleaner
         }, $text) ?? $text;
         $text = str_replace(["\r\n", "\r", "\f"], ["\n", "\n", "\n\n"], $text);
         $text = preg_replace('/(?<=\p{L})\x{00AD}\n[ \t]*(?=\p{Ll})/u', '', $text) ?? $text;
-        $text = str_replace(['ﬀ', 'ﬁ', 'ﬂ', 'ﬃ', 'ﬄ', "\u{00AD}", "\u{200B}", "\u{FEFF}"], ['ff', 'fi', 'fl', 'ffi', 'ffl', '', '', ''], $text);
-        $text = preg_replace('/[\x{00A0}\x{202F}]/u', ' ', $text) ?? $text;
+        $text = str_replace(['ﬀ', 'ﬁ', 'ﬂ', 'ﬃ', 'ﬄ', "\u{00AD}", "\u{200B}", "\u{FEFF}"], ['ff', 'fi', 'fl', 'ffi', 'ffl', '', ' ', ''], $text);
+        $text = preg_replace('/[\p{Zs}\t]+/u', ' ', $text) ?? $text;
 
         $text = preg_replace('/(?<=\p{L}{2})-\n[ \t]*(?=\p{Ll}{2})/u', '', $text) ?? $text;
 

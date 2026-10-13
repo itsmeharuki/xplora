@@ -177,7 +177,8 @@ class TopicController extends Controller
         ]);
 
         $attachedIds = $evaluation->evaluationQuestions()->pluck('question_id')->all();
-        $editorQuestions = $topic->questions->merge($evaluation->questions()->with('choices')->get())->unique('id')->values();
+        $editorQuestions = $evaluation->questions()->with('choices')->get()
+            ->merge($topic->questions->whereNotIn('id', $attachedIds))->values();
 
         return Inertia::render('Admin/TopicEditor', [
             'document_formats' => DocumentTextExtractor::extensions(),

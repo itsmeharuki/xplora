@@ -1,4 +1,4 @@
-import { PencilSimple, X } from '@phosphor-icons/react';
+import { Calculator, PencilSimple, X } from '@phosphor-icons/react';
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
@@ -44,6 +44,7 @@ export default function QuestionRunner({
     const [error, setError] = useState<string | null>(null);
     const [scratchOpen, setScratchOpen] = useState(true);
     const [scratch, setScratch] = useState<Record<string, string>>({});
+    const [working, setWorking] = useState<Record<string, string>>({});
     // One token per page visit: a network retry replays the same attempt
     // instead of creating a duplicate result.
     const clientToken = useRef<string>(crypto.randomUUID());
@@ -55,14 +56,14 @@ export default function QuestionRunner({
         return value !== null && value !== undefined && value !== '';
     }).length;
     const allAnswered = answeredCount === questions.length;
-    const progress = ((index + 1) / questions.length) * 100;
+    const progress = questions.length ? (answeredCount / questions.length) * 100 : 0;
 
     // Arrow keys move between questions when the student is not typing.
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement | null;
 
-            if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+            if (confirming || (target && (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(target.tagName) || target.isContentEditable))) return;
 
             if (event.key === 'ArrowRight') {
                 setIndex((value) => Math.min(questions.length - 1, value + 1));
@@ -76,7 +77,7 @@ export default function QuestionRunner({
         window.addEventListener('keydown', onKey);
 
         return () => window.removeEventListener('keydown', onKey);
-    }, [questions.length]);
+    }, [questions.length, confirming]);
 
     const setAnswer = (questionId: number, value: AnswerValue) => {
         onChange({ ...answers, [String(questionId)]: value });
@@ -112,6 +113,10 @@ export default function QuestionRunner({
 
     return (
         <div className="space-y-4">
+            <div className="math-workspace-banner flex items-center gap-4 rounded-2xl border border-primary/20 p-5">
+                <Calculator size={32} weight="duotone" className="shrink-0 text-primary-dark" aria-hidden="true" />
+                <div><h2 className="font-bold text-primary-dark">Your math workspace</h2><p className="text-sm text-muted">Read the problem. Work through the steps. Check your answer.</p></div>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-muted">
                     Question {index + 1} of {questions.length}
@@ -154,7 +159,7 @@ export default function QuestionRunner({
             </div>
 
             <div className={cn('grid gap-4 lg:items-start', scratchOpen && 'lg:grid-cols-2')}>
-                <Card key={question.id} className="page-enter">
+                <Card key={question.id} className="page-enter min-w-0">
                     <div className="mb-3 flex items-center justify-end">
                         <button
                             type="button"
@@ -180,13 +185,18 @@ export default function QuestionRunner({
                 </Card>
 
                 {scratchOpen && (
-                    <Card className="page-enter lg:sticky lg:top-6">
+                    <Card className="page-enter min-w-0 lg:sticky lg:top-6">
                         <div className="mb-3">
                             <CardTitle>Notes &amp; solutions</CardTitle>
                             <p className="mt-0.5 text-sm text-muted">
                                 Work it out here — only your answer to the question is submitted.
                             </p>
                         </div>
+                        <label htmlFor={`working-${question.id}`} className="mb-2 block text-sm font-semibold text-ink">My solution steps</label>
+                        <textarea id={`working-${question.id}`} value={working[String(question.id)] ?? ''}
+                            onChange={(event) => setWorking((current) => ({ ...current, [String(question.id)]: event.target.value }))}
+                            rows={4} placeholder={'1. Write the given values\n2. Apply the rule or formula\n3. Check the result'}
+                            className="solution-paper mb-4 w-full resize-y rounded-xl border border-line px-4 py-3 font-math text-base leading-8 focus:outline-primary" />
                         <DrawingPad
                             key={question.id}
                             value={scratch[String(question.id)] ?? null}
@@ -229,7 +239,7 @@ export default function QuestionRunner({
                         href={backHref}
                         className="inline-flex min-h-11 items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold text-muted hover:text-ink"
                     >
-                        Save & exit
+                        Exit without submitting
                     </a>
                     <Button onClick={() => setConfirming(true)} loading={submitting}>
                         {submitLabel}

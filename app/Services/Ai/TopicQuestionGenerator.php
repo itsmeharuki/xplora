@@ -52,6 +52,9 @@ class TopicQuestionGenerator
             ...($topic->document !== null ? ['The uploaded lesson is the ONLY curriculum source. Every question and answer must be supported by that source; do not add unrelated subjects or concepts not taught in it.'] : []),
             'When only a topic title or objective is supplied, use accurate subject knowledge to create relevant questions; no question bank is required.',
             'Cover different related subtopics, real-world applications, reasoning and common misconceptions.',
+            'For mathematics lessons, make at least 80 percent of the items numeric problem-solving tasks. Ask students to calculate, simplify, solve equations, or apply a taught formula. Avoid definition recall and true/false computation questions.',
+            'Keep prompts concise. Put each equation on its own line. Use conventional math notation: ×, ÷, −, sqrt(...), fractions a/b and powers x^2. Do not wrap math in HTML or LaTeX commands.',
+            'Explain solutions in numbered steps separated by newlines, showing the equation at each step and checking the final answer.',
             $finalExam
                 ? 'This is a FINAL EXAM at twice the topic quiz difficulty: every item must require at least two reasoning steps, application, comparison, or error analysis. Avoid simple recall. Stay within the taught curriculum and use age-appropriate language.'
                 : 'Mix introductory, intermediate and challenging questions. Use age-appropriate language.',

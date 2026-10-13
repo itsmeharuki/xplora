@@ -67,7 +67,7 @@ export default function Result({
                     {result.score}/{result.max_score}
                 </p>
                 <p className="text-sm text-muted">
-                    {result.passed ? 'Passed' : 'Not passed yet'} · passing score {result.passing_score}%
+                    {result.passed ? 'Passed' : 'Not passed yet'} · current passing score {result.passing_score}%
                 </p>
 
                 <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
