@@ -59,6 +59,7 @@ interface TopicProps {
         title: string;
         instructions: string | null;
         rounds: GameRound[];
+        flashcards?: { card_id: number; term: string; definition: string; hint: string }[];
         passing_percentage: number;
     } | null;
     progress: TopicProgressState;
@@ -657,6 +658,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                     title: activity.title,
                                     instructions: activity.instructions,
                                     rounds: activity.rounds,
+                                    flashcards: activity.flashcards,
                                     passing_percentage: activity.passing_percentage,
                                 }}
                                 submitUrl={`${baseUrl}/activity`}

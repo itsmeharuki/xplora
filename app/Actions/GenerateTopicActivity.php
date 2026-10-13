@@ -97,7 +97,7 @@ class GenerateTopicActivity
      */
     private function generate(Topic $topic, int $limit, array $context): array
     {
-        if ($this->ai->configured() && ($topic->document === null || config('xplora.documents.use_ai'))) {
+        if ($this->ai->configured() && ($topic->document === null || config('xplora.documents.use_ai') || ($topic->document['pipeline_version'] ?? null) === 'v1')) {
             $rounds = $this->fromAi($topic, $limit, $context);
 
             if ($rounds !== []) {

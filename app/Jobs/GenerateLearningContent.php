@@ -6,6 +6,7 @@ use App\Actions\DiscoverLessonVideo;
 use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicActivity;
 use App\Actions\GenerateTopicEvaluation;
+use App\Actions\GenerateTopicModule;
 use App\Actions\PublishDocumentCategories;
 use App\Actions\StartContentGeneration;
 use App\Models\Evaluation;
@@ -31,6 +32,8 @@ class GenerateLearningContent implements ShouldQueue
     public int $maxExceptions = 1;
 
     public bool $failOnTimeout = true;
+
+    private ?string $pipelineFailure = null;
 
     /** @param array<string, mixed> $context */
     public function __construct(
@@ -78,8 +81,11 @@ class GenerateLearningContent implements ShouldQueue
                 abort_unless($user->canTakeQuizzes(), 403);
             }
             $result = match ($this->kind) {
-                'activity' => $activity->handle($topic, force: (bool) ($this->context['force'] ?? false), context: $this->context['content'] ?? []),
-                'evaluation', 'topic' => $evaluation->handle($topic, force: (bool) ($this->context['force'] ?? false)),
+                'activity' => GenerateTopicModule::enabled() && ($this->context['force'] ?? false)
+                    ? $this->prepareLesson($topic, $activity, $evaluation, $video)
+                    : $activity->handle($topic, force: (bool) ($this->context['force'] ?? false), context: $this->context['content'] ?? []),
+                'evaluation' => $evaluation->handle($topic, force: (bool) ($this->context['force'] ?? false)),
+                'topic' => GenerateTopicModule::enabled() ? $this->prepareLesson($topic, $activity, $evaluation, $video) : $evaluation->handle($topic, force: (bool) ($this->context['force'] ?? false)),
                 'video' => $video->handle($topic->lesson ?? $topic->lesson()->make(['title' => $topic->title, 'status' => $topic->status, 'order' => 0])),
                 'lesson' => $this->prepareLesson($topic, $activity, $evaluation, $video),
                 default => null,
@@ -101,11 +107,13 @@ class GenerateLearningContent implements ShouldQueue
                 return;
             }
             $message = match ($this->kind) {
-                'activity' => $activity->failureMessage(),
+                'activity' => $this->pipelineFailure ?? $activity->failureMessage(),
                 'video' => 'No video passed the math and topic relevance checks. You can retry or choose a video manually.',
                 default => ($this->context['document'] ?? false)
-                    ? 'Your document lesson is ready, but its quiz or practice games could not finish. Use the generation buttons to retry.'
-                    : $evaluation->failureMessage(),
+                    ? (GenerateTopicModule::enabled()
+                        ? ($this->pipelineFailure ?? 'The module pipeline could not finish. Previous content is preserved. Retry module preparation.')
+                        : 'Your document lesson is ready, but its quiz or practice games could not finish. Use the generation buttons to retry.')
+                    : (GenerateTopicModule::enabled() && in_array($this->kind, ['lesson', 'topic'], true) ? $this->pipelineFailure : $evaluation->failureMessage()),
             };
             $this->state('failed', $message ?? 'Generation could not finish. Previous content is preserved. Please retry.');
 
@@ -116,6 +124,21 @@ class GenerateLearningContent implements ShouldQueue
 
     private function prepareLesson(Topic $topic, GenerateTopicActivity $activity, GenerateTopicEvaluation $evaluation, DiscoverLessonVideo $video): ?Evaluation
     {
+        if (GenerateTopicModule::enabled()) {
+            $module = app(GenerateTopicModule::class);
+            $result = $module->handle($topic,
+                fn (string $message, int $progress) => $this->state('running', $message, $progress));
+            $this->pipelineFailure = $module->failureMessage();
+            if ($result !== null && ($this->context['auto_video'] ?? false)) {
+                $lesson = $topic->fresh()->lesson;
+                if ($lesson !== null) {
+                    $this->state('running', 'Module ready. Searching for a related lesson video…', 98);
+                    $video->handle($lesson);
+                }
+            }
+
+            return $result;
+        }
         $result = $evaluation->handle($topic);
         if ($result === null && ! ($this->context['document'] ?? false)) {
             return null;
@@ -139,7 +162,9 @@ class GenerateLearningContent implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        $this->state('failed', 'Generation stopped before it finished. Previous content is preserved. Please retry.');
+        $this->state('failed', $exception !== null && $exception::class === \RuntimeException::class
+            ? $exception->getMessage()
+            : 'Generation stopped before it finished. Previous content is preserved. Please retry.');
     }
 
     private function state(string $status, string $message, ?int $progress = null): void

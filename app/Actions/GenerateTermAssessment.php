@@ -85,7 +85,8 @@ class GenerateTermAssessment
             $assessment->questions()->sync($links);
             $assessment->fill(['status' => ContentStatus::Published, ...$attributes]);
             $assessment->source_hash = $hash;
-            $assessment->generator = $term->publishedTopics()->whereNull('document')->exists() || config('xplora.documents.use_ai') ? 'ai' : 'source';
+            $assessment->generator = $term->publishedTopics()->whereNull('document')->exists() || config('xplora.documents.use_ai')
+                || $term->publishedTopics()->where('document->pipeline_version', 'v1')->exists() ? 'ai' : 'source';
             $assessment->save();
 
             return $assessment;

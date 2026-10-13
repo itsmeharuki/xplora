@@ -22,6 +22,7 @@ class TopicDocumentSyncTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config()->set('xplora.ai.pipeline', false);
         config()->set('xplora.documents.use_ai', true);
     }
 

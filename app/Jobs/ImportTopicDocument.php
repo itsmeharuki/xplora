@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Actions\GenerateTopicModule;
 use App\Actions\StartContentGeneration;
 use App\Enums\ContentStatus;
 use App\Models\Topic;
@@ -24,7 +25,9 @@ class ImportTopicDocument implements ShouldQueue
 
     public int $timeout = 600;
 
-    public int $tries = 1;
+    public int $tries = 120;
+
+    public int $maxExceptions = 1;
 
     public bool $failOnTimeout = true;
 
@@ -52,14 +55,19 @@ class ImportTopicDocument implements ShouldQueue
         $topic->update(['document' => [...$topic->document, 'status' => 'processing', 'error' => null]]);
         $categorizer ??= app(DocumentCategorizer::class);
         $cleaner ??= app(DocumentTextCleaner::class);
-        $singleModule = ! config('xplora.documents.use_ai');
+        $singleModule = GenerateTopicModule::enabled() || ! config('xplora.documents.use_ai');
         $prepared = tmpfile();
         if ($prepared === false) {
             throw new RuntimeException('Temporary lesson storage is unavailable.');
         }
         try {
             $deadline = microtime(true) + ($queueGeneration ? 480 : 10);
+            $characters = 0;
             foreach ($extractor->chunks(Storage::disk('local')->path($this->path), $topic->document['extension']) as $chunk) {
+                $characters += mb_strlen($chunk);
+                if (GenerateTopicModule::enabled() && $characters > 120000) {
+                    throw new RuntimeException('This module is too large to prepare accurately. Split it into smaller topic documents.');
+                }
                 foreach ($singleModule ? [['title' => $topic->title, 'body' => $chunk]] : $categorizer->categorize($chunk, $topic->title, $deadline) as $category) {
                     $line = json_encode($category, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)."\n";
                     if (fwrite($prepared, $line) !== strlen($line)) {
@@ -78,6 +86,25 @@ class ImportTopicDocument implements ShouldQueue
                 $term = $topic->term()->lockForUpdate()->firstOrFail();
                 $order = (int) $term->topics()->max('order');
                 $metadata = [...$topic->document, 'source_topic_id' => $topic->id];
+                if (GenerateTopicModule::enabled()) {
+                    $sections = [];
+                    $characters = 0;
+                    while (($line = fgets($prepared)) !== false) {
+                        $category = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+                        $characters += mb_strlen($category['body']);
+                        if ($characters > 120000) {
+                            throw new RuntimeException('This module is too large to prepare accurately. Split it into smaller topic documents.');
+                        }
+                        $sections[] = [$category['title'], $category['body']];
+                    }
+                    if ($sections === []) {
+                        throw new RuntimeException('No readable lesson text was found. Upload a searchable document.');
+                    }
+                    $topic->update(['document' => [...$metadata, 'status' => 'ready', 'error' => null,
+                        'source_input' => ['title' => $topic->title, 'lesson' => ['sections' => $sections]]]]);
+
+                    return;
+                }
                 while (($line = fgets($prepared)) !== false) {
                     $category = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
                     if (! $singleModule && $categoryIndex > 0 && $category['title'] === $topic->title) {

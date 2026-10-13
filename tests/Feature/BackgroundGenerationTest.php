@@ -22,6 +22,12 @@ class BackgroundGenerationTest extends TestCase
     use BuildsCurriculum;
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('xplora.ai.pipeline', false);
+    }
+
     public function test_module_generation_retries_temporary_provider_failure_without_publishing_incomplete_content(): void
     {
         config()->set('xplora.documents.use_ai', true);

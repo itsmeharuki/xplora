@@ -27,7 +27,7 @@ class TopicQuestionGenerator
     public function generate(Topic $topic, int $limit, bool $includeDraftLesson = false, bool $finalExam = false, ?float $deadline = null, array $excludedPrompts = []): array
     {
         $this->qualityFailure = null;
-        if ($topic->document !== null && ! config('xplora.documents.use_ai')) {
+        if ($topic->document !== null && ! config('xplora.documents.use_ai') && ($topic->document['pipeline_version'] ?? null) !== 'v1') {
             return app(SourceQuestionGenerator::class)->generate($topic, $limit, $finalExam);
         }
         if (! $this->ai->configured()) {

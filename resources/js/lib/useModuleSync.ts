@@ -6,6 +6,7 @@ export interface ModuleSyncState {
     message: string;
     error: string | null;
     video_status?: string | null;
+    background?: boolean;
     categories: { id: number; title: string; questions: number; required: number; quiz_ready: boolean; game_ready: boolean; status: string }[];
 }
 
@@ -38,10 +39,21 @@ export default function useModuleSync(topicId: number, autoStart: boolean, onRea
         try {
             let current = await request(abort.signal, 'GET');
             setState(current);
+            if (current.background && current.status !== 'completed') {
+                current = await request(abort.signal, 'POST');
+                setState(current);
+            }
             while (current.status !== 'completed') {
                 if (abort.signal.aborted) return;
-                setState({ ...current, message: current.status === 'queued' || current.status === 'failed' ? 'Reading the document and organizing its lessons…' : 'Syncing the next assessment or game step…' });
-                current = await request(abort.signal, 'POST');
+                if (current.background && current.status === 'failed') throw new Error(current.error ?? current.message);
+                if (current.background) {
+                    await new Promise<void>((resolve) => {
+                        const timer = setTimeout(resolve, 2000);
+                        abort.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+                    });
+                    if (abort.signal.aborted) return;
+                }
+                current = await request(abort.signal, current.background ? 'GET' : 'POST');
                 if (abort.signal.aborted) return;
                 setState(current);
             }

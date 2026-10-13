@@ -26,6 +26,12 @@ class ModuleContentQualityTest extends TestCase
     use BuildsCurriculum;
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('xplora.ai.pipeline', false);
+    }
+
     /** @return array<string, array{string}> */
     public static function recoverableModules(): array
     {

@@ -21,6 +21,12 @@ class SourceModuleLearningTest extends TestCase
     use BuildsCurriculum;
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('xplora.ai.pipeline', false);
+    }
+
     public function test_large_module_becomes_one_complete_lesson_with_source_questions_and_games_without_ai_requests(): void
     {
         Storage::fake('local');

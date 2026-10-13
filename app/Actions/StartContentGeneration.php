@@ -25,7 +25,7 @@ class StartContentGeneration
                 'progress' => 0, 'created_at' => now()->toIso8601String(),
             ], now()->addHour());
             Cache::put($key, $id, now()->addMinutes(15));
-            GenerateLearningContent::dispatch($id, $user->id, $kind, $resourceId, $context);
+            GenerateLearningContent::dispatch($id, $user->id, $kind, $resourceId, $context)->afterCommit();
 
             return $id;
         });

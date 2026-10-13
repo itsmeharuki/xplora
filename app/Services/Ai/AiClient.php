@@ -29,7 +29,7 @@ class AiClient
 
     public function configured(): bool
     {
-        return (bool) config('xplora.ai.enabled') && filled(config('xplora.ai.api_key'));
+        return (bool) config('xplora.ai.enabled') && (filled(config('xplora.ai.api_key')) || filled(config('xplora.ai.nvidia.api_key')));
     }
 
     /**
@@ -40,20 +40,44 @@ class AiClient
     public function json(string $system, string $user, int $maxTokens = 1600, ?Closure $accept = null, ?float $deadline = null): ?array
     {
         $this->failure = null;
+        if (! $this->configured()) {
+            return null;
+        }
+        $deadline = min($deadline ?? PHP_FLOAT_MAX, microtime(true) + max(1, (int) config('xplora.ai.total_timeout', 90)));
+        $nvidia = filled(config('xplora.ai.nvidia.api_key'));
+        if (filled(config('xplora.ai.api_key'))) {
+            $primaryDeadline = $nvidia ? min($deadline, microtime(true) + max(1, ($deadline - microtime(true)) * 0.6)) : $deadline;
+            $result = $this->request($system, $user, $maxTokens, $accept, $primaryDeadline,
+                (string) config('xplora.ai.base_url'), (string) config('xplora.ai.api_key'), $this->models());
+            if ($result !== null) {
+                return $result;
+            }
+        }
+        if ($nvidia) {
+            return $this->request($system, $user, $maxTokens, $accept, $deadline,
+                (string) config('xplora.ai.nvidia.base_url'), (string) config('xplora.ai.nvidia.api_key'), [(string) config('xplora.ai.nvidia.model')]);
+        }
+
+        return null;
+    }
+
+    /** @param list<string> $models @return array<string, mixed>|null */
+    private function request(string $system, string $user, int $maxTokens, ?Closure $accept, float $deadline, string $baseUrl, string $apiKey, array $models): ?array
+    {
+        $this->failure = null;
         $providerFailure = null;
 
         if (! $this->configured()) {
             return null;
         }
 
-        $models = $this->models();
         $deadline = min($deadline ?? PHP_FLOAT_MAX, microtime(true) + max(1, (int) config('xplora.ai.total_timeout', 90)));
         $attempts = max(1, min(20, (int) config('xplora.ai.max_attempts', 8)));
         if (! in_array('openrouter/free', $models, true)) {
             $attempts = min($attempts, count($models));
         }
         for ($attempt = 0; $attempt < $attempts; $attempt++) {
-            if ($attempt === 1 && parse_url((string) config('xplora.ai.base_url'), PHP_URL_HOST) === 'openrouter.ai') {
+            if ($attempt === 1 && parse_url($baseUrl, PHP_URL_HOST) === 'openrouter.ai') {
                 $models = array_values(array_unique([
                     ...$models, ...$this->availableFreeModels($deadline),
                 ]));
@@ -64,17 +88,17 @@ class AiClient
             }
             $model = $models[min($attempt, count($models) - 1)];
             try {
-                $response = Http::withToken((string) config('xplora.ai.api_key'))
+                $response = Http::withToken($apiKey)
                     ->acceptJson()
                     ->connectTimeout(min(5, $remaining))
                     ->timeout(min(max(1, (int) config('xplora.ai.timeout')), $remaining))
-                    ->post(rtrim((string) config('xplora.ai.base_url'), '/').'/chat/completions', [
+                    ->post(rtrim($baseUrl, '/').'/chat/completions', [
                         'model' => $model,
                         'messages' => [
                             ['role' => 'system', 'content' => $system],
                             ['role' => 'user', 'content' => $user],
                         ],
-                        'temperature' => 0.6,
+                        'temperature' => 0.2,
                         'max_tokens' => $maxTokens,
                         'response_format' => ['type' => 'json_object'],
                     ]);
@@ -104,7 +128,7 @@ class AiClient
                 $content = data_get($response->json(), 'choices.0.message.content');
 
                 $decoded = is_string($content) ? $this->decode($content) : null;
-                if ($decoded === null || ($accept !== null && ! $accept($decoded))) {
+                if (data_get($response->json(), 'choices.0.finish_reason') === 'length' || $decoded === null || ($accept !== null && ! $accept($decoded))) {
                     $this->failure = 'The AI provider returned incomplete or unreadable content. Please try generating again.';
                     Log::warning('AI generation returned invalid JSON.', [
                         'model' => $model,
@@ -176,7 +200,7 @@ class AiClient
         $content = trim($content);
 
         // Strip ```json ... ``` fences some models insist on adding.
-        $content = preg_replace('~^```(?:json)?\s*|\s*```$~', '', $content) ?? $content;
+        $content = preg_replace('~^```(?:json)?\s*|\s*```$~i', '', $content) ?? $content;
 
         $decoded = json_decode(trim($content), true);
 

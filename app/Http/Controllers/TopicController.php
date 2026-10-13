@@ -176,6 +176,7 @@ class TopicController extends Controller
                 'type' => $activity->type->value,
                 'title' => $activity->title,
                 'instructions' => $activity->instructions,
+                'flashcards' => $activity->configuration['mini_games']['flashcards'] ?? [],
                 'rounds' => collect($activity->rounds())->map(fn ($round, $index) => [
                     'index' => $index,
                     'type' => $round['type'] ?? 'arithmetic',

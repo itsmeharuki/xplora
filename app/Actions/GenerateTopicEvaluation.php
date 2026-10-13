@@ -19,7 +19,7 @@ class GenerateTopicEvaluation
     }
 
     /** @param list<array<string, mixed>>|null $preparedQuestions */
-    public function handle(Topic $topic, bool $force = false, ?array $preparedQuestions = null): ?Evaluation
+    public function handle(Topic $topic, bool $force = false, ?array $preparedQuestions = null, bool $replaceQuestions = false): ?Evaluation
     {
         if ($topic->status === ContentStatus::Archived) {
             return null;
@@ -31,12 +31,12 @@ class GenerateTopicEvaluation
         }
         $limit = self::questionLimit();
         $generated = $preparedQuestions ?? $this->questions->generate($topic, $limit, includeDraftLesson: ! $topic->isPublished());
-        $sourceBased = $topic->document !== null && ! config('xplora.documents.use_ai');
+        $sourceBased = $preparedQuestions === null && $topic->document !== null && ! config('xplora.documents.use_ai');
         if ($generated === [] || (! $sourceBased && count($generated) !== $limit)) {
             return null;
         }
 
-        return DB::transaction(function () use ($topic, $generated, $hash, $force, $sourceBased): ?Evaluation {
+        return DB::transaction(function () use ($topic, $generated, $hash, $force, $sourceBased, $replaceQuestions): ?Evaluation {
             $currentTopic = Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
             if (self::sourceHash($currentTopic) !== $hash) {
                 return null;
@@ -51,7 +51,7 @@ class GenerateTopicEvaluation
                 'instructions' => 'Answer all questions about this topic. Read each question carefully.',
             ]);
             $links = [];
-            foreach ($currentTopic->document === null ? $evaluation->questions()->where('assessment_only', false)->get() : [] as $question) {
+            foreach (! $replaceQuestions && $currentTopic->document === null ? $evaluation->questions()->where('assessment_only', false)->get() : [] as $question) {
                 $links[$question->id] = ['order' => count($links), 'points' => $question->points];
             }
             foreach ($generated as $data) {
@@ -72,7 +72,7 @@ class GenerateTopicEvaluation
     {
         return hash('sha256', json_encode([
             TopicQuestionGenerator::content($topic, includeDraftLesson: ! $topic->isPublished()), self::questionLimit(),
-            $topic->document !== null && ! config('xplora.documents.use_ai') ? SourceQuestionGenerator::VERSION : 'ai-v3-solving',
+            ($topic->document['pipeline_version'] ?? null) === 'v1' ? 'pipeline-v1' : ($topic->document !== null && ! config('xplora.documents.use_ai') ? SourceQuestionGenerator::VERSION : 'ai-v3-solving'),
         ], JSON_THROW_ON_ERROR));
     }
 

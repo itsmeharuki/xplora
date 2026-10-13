@@ -133,6 +133,12 @@ return [
     */
 
     'ai' => [
+        'pipeline' => (bool) env('XPLORA_AI_PIPELINE', true),
+        'nvidia' => [
+            'api_key' => env('NVIDIA_API_KEY'),
+            'base_url' => 'https://integrate.api.nvidia.com/v1',
+            'model' => env('XPLORA_NVIDIA_MODEL', 'meta/llama-3.3-70b-instruct'),
+        ],
         'enabled' => (bool) env('XPLORA_AI_ENABLED', true),
         'base_url' => env('XPLORA_AI_BASE_URL', 'https://api.openai.com/v1'),
         'api_key' => env('XPLORA_AI_API_KEY'),

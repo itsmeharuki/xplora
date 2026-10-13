@@ -14,6 +14,7 @@ interface GameResult {
 }
 interface Activity {
     title: string; instructions: string | null; rounds: GameRound[]; passing_percentage: number;
+    flashcards?: { card_id: number; term: string; definition: string; hint: string }[];
 }
 
 /** A touch and keyboard accessible matching board. Only the server awards a score. */
@@ -22,6 +23,9 @@ export default function ActivityGame({ activity, submitUrl, initialBestScore = 0
     onResult?: (topicCompleted: boolean, activityCompleted: boolean) => void;
 }) {
     const [page, setPage] = useState(0);
+    const [mode, setMode] = useState<'flashcards' | 'matching'>(activity.flashcards?.length ? 'flashcards' : 'matching');
+    const [cardIndex, setCardIndex] = useState(0);
+    const [flipped, setFlipped] = useState(false);
     const [selectedClue, setSelectedClue] = useState<number | null>(null);
     const [answers, setAnswers] = useState<Record<string, string>>({});
     const [submitting, setSubmitting] = useState(false);
@@ -86,6 +90,28 @@ export default function ActivityGame({ activity, submitUrl, initialBestScore = 0
 
     if (!rounds.length) return <Card><p className="text-muted">Your constellation is being prepared. Check back soon.</p></Card>;
 
+    if (mode === 'flashcards' && activity.flashcards?.length) {
+        const card = activity.flashcards[cardIndex];
+        const changeCard = (index: number) => { setCardIndex(index); setFlipped(false); };
+        return <Card>
+            <h3 className="text-xl font-semibold">Flashcard deck</h3>
+            <p className="mt-2 text-sm text-muted">Card {cardIndex + 1} of {activity.flashcards.length}. Recall the concept, then flip to check.</p>
+            <button type="button" aria-pressed={flipped} aria-label={flipped ? 'Show term' : 'Reveal definition'} onClick={() => setFlipped(!flipped)}
+                className="mt-5 flex min-h-64 w-full flex-col items-center justify-center gap-4 rounded-2xl border border-primary/30 bg-primary-light/40 p-6 text-center focus-visible:ring-4 focus-visible:ring-primary/30 [overflow-wrap:anywhere]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted">{flipped ? 'Definition' : 'Term'}</span>
+                <MathText text={flipped ? card.definition : card.term} display="inline" className="text-xl font-semibold" />
+                <span className="text-sm text-muted">{flipped ? 'Tap to show the term' : card.hint}</span>
+            </button>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                <Button variant="secondary" disabled={cardIndex === 0} onClick={() => changeCard(cardIndex - 1)}>Previous card</Button>
+                {cardIndex < activity.flashcards.length - 1
+                    ? <Button onClick={() => changeCard(cardIndex + 1)}>Next card</Button>
+                    : <Button onClick={() => setMode('matching')}>Play matching game</Button>}
+            </div>
+            <Button className="mt-4" variant="secondary" onClick={() => setMode('matching')}>Go to matching practice</Button>
+        </Card>;
+    }
+
     if (result) return <Card className="relative overflow-hidden">
         <div className="constellation-celebration text-center">
             <Trophy size={54} weight="duotone" className="mx-auto text-primary-dark" aria-hidden="true" />
@@ -108,6 +134,7 @@ export default function ActivityGame({ activity, submitUrl, initialBestScore = 0
     </Card>;
 
     return <Card className="overflow-hidden border-primary/20 !p-0">
+        {!!activity.flashcards?.length && <div className="p-4"><Button variant="secondary" onClick={() => setMode('flashcards')}>Review flashcards</Button></div>}
         <div className="constellation-header px-5 py-6 text-white sm:px-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">

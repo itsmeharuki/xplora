@@ -26,6 +26,20 @@ class SyncTopicDocument
     public function step(Topic $topic, User $user): array
     {
         $source = $this->source($topic);
+        if (GenerateTopicModule::enabled()) {
+            if (($source->document['status'] ?? null) !== 'ready') {
+                if (($source->document['status'] ?? null) === 'failed') {
+                    $source->update(['document' => [...$source->document, 'status' => 'queued', 'error' => null]]);
+                    ImportTopicDocument::dispatch($source->id, $user->id, $source->document['path'])->afterCommit();
+                }
+            } elseif ($this->status($source)['status'] !== 'completed') {
+                $id = app(StartContentGeneration::class)->handle($user, 'lesson', $source->id, ['document' => true, 'force' => true]);
+                $source->refresh();
+                $source->update(['document' => [...$source->document, 'generation_id' => $id]]);
+            }
+
+            return $this->status($source->fresh());
+        }
         $lock = Cache::lock('module-sync:'.$source->id, 650);
         abort_unless($lock->get(), 409, 'This module is already syncing. Please wait a moment.');
         try {
@@ -120,6 +134,22 @@ class SyncTopicDocument
     public function status(Topic $topic): array
     {
         $source = $this->source($topic);
+        if (GenerateTopicModule::enabled()) {
+            $generation = Cache::get('generation:'.($source->document['generation_id'] ?? ''), []);
+            $hash = GenerateTopicEvaluation::sourceHash($source);
+            $quiz = $source->evaluations()->where('source_hash', $hash)->first();
+            $game = $source->activities()->where('configuration->source_hash', $hash)->first();
+            $complete = ($source->document['pipeline_version'] ?? null) === 'v1' && ! ($source->document['auto_publish'] ?? false)
+                && $quiz !== null && $quiz->questions()->count() >= GenerateTopicEvaluation::requiredQuestionCount($source)
+                && $game !== null && $game->rounds() !== [];
+            $status = $generation['status'] ?? (($source->document['status'] ?? null) === 'failed' ? 'failed' : 'queued');
+            $status = $status === 'completed' ? ($complete ? 'completed' : 'failed') : $status;
+
+            return ['status' => $generation === [] && $complete ? 'completed' : $status, 'progress' => $generation['progress'] ?? ($complete ? 100 : 0),
+                'message' => $generation['message'] ?? ($complete ? 'Lessons, flashcards, matching games, and quiz are ready.' : 'Queued for background document and module preparation.'),
+                'error' => $status === 'failed' ? ($source->document['error'] ?? $generation['message'] ?? 'Preparation could not finish. Retry to continue.') : null,
+                'categories' => [], 'background' => true];
+        }
         $read = ($source->document['status'] ?? null) === 'ready';
         $rows = $read ? $this->categories($source)->map(function (Topic $category): array {
             $hash = GenerateTopicEvaluation::sourceHash($category);
