@@ -224,6 +224,14 @@ class ModuleContentQualityTest extends TestCase
         $this->assertTrue($cleaner->garbled(str_repeat("\u{E000}", 10)));
     }
 
+    public function test_short_garbled_pdf_fragments_do_not_override_readable_lesson_text(): void
+    {
+        $cleaner = app(DocumentTextCleaner::class);
+        $source = str_repeat('A polynomial combines mathematical terms with integer powers. ', 10)."\n\nqzxv qzxr";
+
+        $this->assertFalse($cleaner->garbled($cleaner->clean($source)));
+    }
+
     /** @return array<string, array{string, string}> */
     public static function readableDocuments(): array
     {

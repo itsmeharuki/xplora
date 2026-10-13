@@ -61,7 +61,7 @@ class DocumentTextCleaner
             preg_match_all('/\p{L}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*/u', $paragraph, $matches);
             $words = $matches[0];
             $invalid = array_filter($words, fn (string $word): bool => ! $this->readableWord($word));
-            if ($words !== [] && count($invalid) / count($words) > 0.2) {
+            if (count($words) >= 6 && count($invalid) / count($words) > 0.4) {
                 return true;
             }
         }
