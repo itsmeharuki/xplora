@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\GenerateLearningContent;
 use App\Jobs\ImportTopicDocument;
 use App\Models\Topic;
 use App\Models\User;
@@ -83,6 +84,27 @@ class TopicDocumentSyncTest extends TestCase
             ->assertJsonPath('status', 'running')
             ->assertJsonPath('progress', 10)
             ->assertJsonPath('message', 'Reading the uploaded module and splitting it into topic categories…');
+    }
+
+    public function test_sync_restarts_a_stale_deferred_generation_without_a_worker(): void
+    {
+        config()->set('xplora.ai.pipeline', true);
+        config()->set('queue.default', 'deferred');
+        Bus::fake([GenerateLearningContent::class]);
+        $topic = $this->makeTopic($this->makeTerm(), ['document' => [
+            'path' => 'module.txt', 'status' => 'ready', 'source_topic_id' => null,
+            'generation_id' => 'stale-generation', 'source_input' => ['title' => 'Topic', 'lesson' => ['sections' => [['title' => 'Part', 'body' => 'A topic has readable source text.']]]],
+        ]]);
+        Cache::put('generation:stale-generation', ['user_id' => 1, 'status' => 'queued', 'message' => 'Retrying automatically…',
+            'progress' => 10, 'created_at' => now()->subMinutes(5)->toIso8601String()], now()->addHour());
+        $admin = User::factory()->contentAdmin()->create();
+
+        $this->actingAs($admin)->postJson('/admin/topics/'.$topic->id.'/document/sync')
+            ->assertOk()->assertJsonPath('status', 'running');
+
+        $this->assertNotSame('stale-generation', $topic->fresh()->document['generation_id']);
+        $this->assertSame('failed', Cache::get('generation:stale-generation')['status']);
+        Bus::assertDispatchedTimes(GenerateLearningContent::class, 1);
     }
 
     public function test_failed_question_batches_keep_prepared_questions_and_return_a_useful_error(): void

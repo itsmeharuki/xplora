@@ -142,7 +142,7 @@ class SyncTopicDocument
             $generationMessage = null;
             foreach ($categories as $category) {
                 $generation = Cache::get('generation:'.($category->document['generation_id'] ?? ''), []);
-                if (($category->document['pipeline_version'] ?? null) === 'v1') {
+                if (in_array(($category->document['pipeline_version'] ?? null), ['v1', 'source-v1'], true)) {
                     $progress += 100;
                     $completed++;
                 } else {
@@ -159,7 +159,7 @@ class SyncTopicDocument
                 && $categories->every(function (Topic $category): bool {
                     $hash = GenerateTopicEvaluation::sourceHash($category);
 
-                    return ($category->document['pipeline_version'] ?? null) === 'v1'
+                    return in_array(($category->document['pipeline_version'] ?? null), ['v1', 'source-v1'], true)
                         && $category->evaluations->contains('source_hash', $hash)
                         && $category->activities->contains(fn ($activity): bool => ($activity->configuration['source_hash'] ?? null) === $hash);
                 });
@@ -228,12 +228,23 @@ class SyncTopicDocument
     private function startNextModuleCategory(Topic $source, User $user): void
     {
         foreach ($this->pipelineCategories($source) as $category) {
-            if (($category->document['pipeline_version'] ?? null) === 'v1') {
+            if (in_array(($category->document['pipeline_version'] ?? null), ['v1', 'source-v1'], true)) {
                 continue;
             }
             $generation = Cache::get('generation:'.($category->document['generation_id'] ?? ''), []);
             if (in_array($generation['status'] ?? null, ['queued', 'running'], true)) {
-                return;
+                $createdAt = strtotime((string) ($generation['created_at'] ?? ''));
+                $deferredQueueStalled = config('queue.default') === 'deferred'
+                    && ($generation['status'] ?? null) === 'queued'
+                    && $createdAt !== false && $createdAt < now()->subSeconds(60)->timestamp;
+                if (! $deferredQueueStalled) {
+                    return;
+                }
+                Cache::put('generation:'.$category->document['generation_id'], [
+                    ...$generation,
+                    'status' => 'failed',
+                    'message' => 'The deferred job did not resume. Restarting this topic category…',
+                ], now()->addHour());
             }
             $id = app(StartContentGeneration::class)->handle($user, 'lesson', $category->id, ['document' => true, 'force' => true]);
             $category->update(['document' => [...$category->document, 'generation_id' => $id]]);

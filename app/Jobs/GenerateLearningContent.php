@@ -14,6 +14,7 @@ use App\Models\Term;
 use App\Models\Topic;
 use App\Models\User;
 use App\Services\Ai\AiClient;
+use App\Services\Documents\DocumentTextCleaner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
@@ -99,7 +100,7 @@ class GenerateLearningContent implements ShouldQueue
         }
         if ($result === null) {
             if (($this->kind === 'exam' || ($this->context['document'] ?? false))
-                && config('queue.default') !== 'sync' && app(AiClient::class)->configured()
+                && ! in_array(config('queue.default'), ['sync', 'deferred'], true) && app(AiClient::class)->configured()
                 && $this->job !== null && $this->attempts() < 4) {
                 $this->state('queued', 'The content provider could not finish. Retrying automatically…');
                 $this->release([30, 120, 300][$this->attempts() - 1]);
@@ -129,6 +130,10 @@ class GenerateLearningContent implements ShouldQueue
             $result = $module->handle($topic,
                 fn (string $message, int $progress) => $this->state('running', $message, $progress));
             $this->pipelineFailure = $module->failureMessage();
+            if ($result === null && $topic->document !== null) {
+                $this->state('running', 'The AI provider is busy. Preparing the lesson and games directly from the uploaded module…', 50);
+                $result = $this->prepareFromUploadedSource($topic, $evaluation, $activity);
+            }
             if ($result !== null && ($this->context['auto_video'] ?? false)) {
                 $lesson = $topic->fresh()->lesson;
                 if ($lesson !== null) {
@@ -158,6 +163,55 @@ class GenerateLearningContent implements ShouldQueue
         }
 
         return $result;
+    }
+
+    private function prepareFromUploadedSource(Topic $topic, GenerateTopicEvaluation $evaluation, GenerateTopicActivity $activity): ?Evaluation
+    {
+        $sourceSections = $topic->document['source_input']['lesson']['sections'] ?? [];
+        if ($sourceSections === []) {
+            return null;
+        }
+
+        $cleaner = app(DocumentTextCleaner::class);
+        $lesson = $topic->lesson()->firstOrCreate([], ['title' => $topic->title, 'status' => $topic->status, 'order' => 0]);
+        $lesson->update(['introduction' => $topic->short_description, 'status' => $topic->status]);
+        $lesson->sections()->delete();
+        $order = 0;
+        foreach ($sourceSections as $sourceSection) {
+            foreach ($cleaner->split((string) ($sourceSection['body'] ?? ''), 5000) as $part => $body) {
+                $lesson->sections()->create([
+                    'title' => $part === 0 ? ($sourceSection['title'] ?? null) : null,
+                    'body' => $body,
+                    'order' => $order++,
+                ]);
+            }
+        }
+
+        $originalUseAi = config('xplora.documents.use_ai');
+        config()->set('xplora.documents.use_ai', false);
+        try {
+            $topic->refresh();
+            $topic->update(['document' => [...$topic->document, 'pipeline_version' => 'source-v1']]);
+            $result = $evaluation->handle($topic->fresh(), force: true);
+            if ($result === null) {
+                $topic->refresh();
+                $topic->update(['document' => array_diff_key($topic->document, ['pipeline_version' => true])]);
+
+                return null;
+            }
+
+            $game = $activity->handle($topic->fresh(), force: true);
+            if ($game === null) {
+                $topic->refresh();
+                $topic->update(['document' => array_diff_key($topic->document, ['pipeline_version' => true])]);
+
+                return null;
+            }
+
+            return $result;
+        } finally {
+            config()->set('xplora.documents.use_ai', $originalUseAi);
+        }
     }
 
     public function failed(?Throwable $exception): void

@@ -65,6 +65,31 @@ class TopicModulePipelineTest extends TestCase
             ->assertOk()->assertJsonPath('result.score', 4)->assertJsonPath('result.completed', true);
     }
 
+    public function test_provider_failure_uses_uploaded_source_to_finish_lesson_quiz_and_game(): void
+    {
+        $admin = User::factory()->contentAdmin()->create();
+        $topic = $this->makeTopic($this->makeTerm(), ['document' => [
+            'status' => 'ready', 'path' => 'module.txt', 'auto_publish' => false,
+            'source_input' => ['title' => 'Algebra', 'lesson' => ['sections' => [[
+                'title' => 'Key definitions',
+                'body' => 'A polynomial is an expression with variable terms. A monomial is a single term. A binomial has two terms. A trinomial has three terms. The degree is the largest exponent in a polynomial. A coefficient is a number multiplied by a variable. A constant is a number without a variable.',
+            ]]]],
+        ]]);
+        Http::fake(['ai.example.test/*' => Http::response([], 429)]);
+        config()->set('queue.default', 'deferred');
+        $job = new GenerateLearningContent('generation-test', $admin->id, 'lesson', $topic->id, ['document' => true, 'force' => true]);
+
+        app()->call([$job, 'handle']);
+
+        $topic->refresh();
+        $this->assertSame('source-v1', $topic->document['pipeline_version'] ?? null, json_encode(Cache::get('generation:generation-test')));
+        $this->assertNotEmpty($topic->lesson->sections);
+        $this->assertGreaterThanOrEqual(5, $topic->evaluations()->first()->questions()->count());
+        $this->assertNotEmpty($topic->activities()->first()->rounds());
+        $this->assertSame('completed', Cache::get('generation:generation-test')['status']);
+        Http::assertSentCount(1);
+    }
+
     public function test_failed_assessment_preserves_existing_lesson_and_resumes_saved_stages(): void
     {
         $topic = $this->makeTopic($this->makeTerm());
