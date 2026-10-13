@@ -232,6 +232,15 @@ class ModuleContentQualityTest extends TestCase
         $this->assertFalse($cleaner->garbled($cleaner->clean($source)));
     }
 
+    public function test_mixed_math_and_layout_words_do_not_override_a_readable_document(): void
+    {
+        $cleaner = app(DocumentTextCleaner::class);
+        $sentence = 'A polynomial combines mathematical terms with integer powers. ';
+        $source = str_repeat($sentence, 100)."\n\npolynomial qzxv equation qzxr combines bxzw.\n\n".str_repeat($sentence, 100);
+
+        $this->assertFalse($cleaner->garbled($cleaner->clean($source)));
+    }
+
     /** @return array<string, array{string, string}> */
     public static function readableDocuments(): array
     {
