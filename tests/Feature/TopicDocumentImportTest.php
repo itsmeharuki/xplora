@@ -13,6 +13,7 @@ use App\Services\Documents\DocumentTextExtractor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -76,6 +77,45 @@ class TopicDocumentImportTest extends TestCase
         $this->patch('/admin/topics/'.$first->id.'/status', ['status' => 'draft'])->assertSessionHasNoErrors();
         app()->call([$jobs[0], 'handle']);
         $this->assertSame(ContentStatus::Draft, $first->fresh()->status);
+    }
+
+    public function test_large_pipeline_upload_splits_into_term_topics_and_generates_categories_sequentially(): void
+    {
+        Storage::fake('local');
+        Bus::fake();
+        config()->set('xplora.ai.pipeline', true);
+        $admin = User::factory()->contentAdmin()->create();
+        $term = $this->makeTerm();
+        $source = str_repeat('A polynomial combines mathematical terms with integer powers. ', 3600);
+
+        $this->actingAs($admin)->post('/admin/topics', [
+            'term_id' => $term->id, 'document' => UploadedFile::fake()->createWithContent('Algebra.txt', $source),
+        ])->assertRedirect();
+
+        $root = Topic::sole();
+        $job = Bus::dispatched(ImportTopicDocument::class)->first();
+        app()->call([$job, 'handle']);
+        $categories = Topic::where('term_id', $term->id)->orderBy('order')->get();
+
+        $this->assertCount(3, $categories);
+        $this->assertSame(3, $root->fresh()->document['category_count']);
+        $this->assertSame(3, $categories->pluck('document.category_index')->unique()->count());
+        $this->assertTrue($categories->every(fn (Topic $category): bool => $category->document['status'] === 'ready'
+            && mb_strlen(implode('', array_column($category->document['source_input']['lesson']['sections'], 'body'))) <= 100000));
+        Bus::assertNotDispatched(GenerateLearningContent::class);
+
+        $syncUrl = '/admin/topics/'.$root->id.'/document/sync';
+        $this->postJson($syncUrl)->assertOk()->assertJsonPath('status', 'running');
+        Bus::assertDispatchedTimes(GenerateLearningContent::class, 1);
+        $first = Bus::dispatched(GenerateLearningContent::class)->first();
+        $firstCategory = $categories->firstWhere('id', $first->resourceId);
+        Cache::put('generation:'.$first->generationId, ['status' => 'completed', 'progress' => 100], now()->addHour());
+        $firstCategory->update(['document' => [...$firstCategory->document, 'pipeline_version' => 'v1']]);
+
+        $this->postJson($syncUrl)->assertOk()->assertJsonPath('status', 'running');
+        Bus::assertDispatchedTimes(GenerateLearningContent::class, 2);
+        $this->assertTrue($categories->every(fn (Topic $category): bool => $category->term_id === $term->id
+            && $category->document['source_topic_id'] === $root->id));
     }
 
     public function test_pdf_without_readable_text_stays_unpublished_and_reports_the_problem(): void

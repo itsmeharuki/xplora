@@ -82,7 +82,7 @@ class TopicDocumentSyncTest extends TestCase
             ->assertOk()
             ->assertJsonPath('status', 'running')
             ->assertJsonPath('progress', 10)
-            ->assertJsonPath('message', 'Reading the uploaded module and preparing its lesson sections…');
+            ->assertJsonPath('message', 'Reading the uploaded module and splitting it into topic categories…');
     }
 
     public function test_failed_question_batches_keep_prepared_questions_and_return_a_useful_error(): void

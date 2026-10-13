@@ -222,8 +222,8 @@ class TopicModulePipelineTest extends TestCase
         $topic = $this->makeTopic($this->makeTerm(), ['status' => 'draft', 'document' => ['status' => 'ready', 'path' => 'module.txt', 'auto_publish' => true]]);
         $admin = User::factory()->contentAdmin()->create();
 
-        $this->actingAs($admin)->postJson('/admin/topics/'.$topic->id.'/document/sync')->assertOk()->assertJsonPath('status', 'queued')->assertJsonPath('background', true);
-        $this->postJson('/admin/topics/'.$topic->id.'/document/sync')->assertOk()->assertJsonPath('status', 'queued');
+        $this->actingAs($admin)->postJson('/admin/topics/'.$topic->id.'/document/sync')->assertOk()->assertJsonPath('status', 'running')->assertJsonPath('background', true);
+        $this->postJson('/admin/topics/'.$topic->id.'/document/sync')->assertOk()->assertJsonPath('status', 'running');
 
         Bus::assertDispatchedTimes(GenerateLearningContent::class, 1);
         Http::assertNothingSent();

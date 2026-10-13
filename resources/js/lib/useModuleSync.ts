@@ -53,7 +53,7 @@ export default function useModuleSync(topicId: number, autoStart: boolean, onRea
                     });
                     if (abort.signal.aborted) return;
                 }
-                current = await request(abort.signal, current.background ? 'GET' : 'POST');
+                current = await request(abort.signal, 'POST');
                 if (abort.signal.aborted) return;
                 setState(current);
             }

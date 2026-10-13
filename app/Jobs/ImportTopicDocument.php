@@ -23,6 +23,10 @@ class ImportTopicDocument implements ShouldQueue
 {
     use Queueable;
 
+    private const MAX_MODULE_CHARACTERS = 2000000;
+
+    private const MODULE_CATEGORY_CHARACTERS = 100000;
+
     public int $timeout = 600;
 
     public int $tries = 120;
@@ -55,7 +59,8 @@ class ImportTopicDocument implements ShouldQueue
         $topic->update(['document' => [...$topic->document, 'status' => 'processing', 'error' => null]]);
         $categorizer ??= app(DocumentCategorizer::class);
         $cleaner ??= app(DocumentTextCleaner::class);
-        $singleModule = GenerateTopicModule::enabled() || ! config('xplora.documents.use_ai');
+        $pipeline = GenerateTopicModule::enabled();
+        $singleModule = $pipeline || ! config('xplora.documents.use_ai');
         $prepared = tmpfile();
         if ($prepared === false) {
             throw new RuntimeException('Temporary lesson storage is unavailable.');
@@ -65,8 +70,8 @@ class ImportTopicDocument implements ShouldQueue
             $characters = 0;
             foreach ($extractor->chunks(Storage::disk('local')->path($this->path), $topic->document['extension']) as $chunk) {
                 $characters += mb_strlen($chunk);
-                if (GenerateTopicModule::enabled() && $characters > 120000) {
-                    throw new RuntimeException('This module is too large to prepare accurately. Split it into smaller topic documents.');
+                if ($pipeline && $characters > self::MAX_MODULE_CHARACTERS) {
+                    throw new RuntimeException('This upload exceeds the 2,000,000 character limit. Split it into smaller topic documents.');
                 }
                 foreach ($singleModule ? [['title' => $topic->title, 'body' => $chunk]] : $categorizer->categorize($chunk, $topic->title, $deadline) as $category) {
                     $line = json_encode($category, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)."\n";
@@ -76,7 +81,8 @@ class ImportTopicDocument implements ShouldQueue
                 }
             }
             rewind($prepared);
-            DB::transaction(function () use ($prepared, $singleModule, $cleaner): void {
+            $splitIntoTopics = $pipeline && $characters > GenerateTopicModule::MAX_SOURCE_CHARACTERS;
+            DB::transaction(function () use ($prepared, $singleModule, $pipeline, $cleaner): void {
                 $topic = Topic::whereKey($this->topicId)->lockForUpdate()->firstOrFail();
                 if (($topic->document['path'] ?? null) !== $this->path) {
                     return;
@@ -86,22 +92,43 @@ class ImportTopicDocument implements ShouldQueue
                 $term = $topic->term()->lockForUpdate()->firstOrFail();
                 $order = (int) $term->topics()->max('order');
                 $metadata = [...$topic->document, 'source_topic_id' => $topic->id];
-                if (GenerateTopicModule::enabled()) {
-                    $sections = [];
-                    $characters = 0;
+                if ($pipeline) {
+                    $groups = [[]];
+                    $groupCharacters = 0;
                     while (($line = fgets($prepared)) !== false) {
                         $category = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
-                        $characters += mb_strlen($category['body']);
-                        if ($characters > 120000) {
-                            throw new RuntimeException('This module is too large to prepare accurately. Split it into smaller topic documents.');
+                        foreach ($cleaner->split($category['body'], self::MODULE_CATEGORY_CHARACTERS) as $body) {
+                            if ($groupCharacters > 0 && $groupCharacters + mb_strlen($body) > self::MODULE_CATEGORY_CHARACTERS) {
+                                $groups[] = [];
+                                $groupCharacters = 0;
+                            }
+                            $groups[array_key_last($groups)][] = [$category['title'], $body];
+                            $groupCharacters += mb_strlen($body);
                         }
-                        $sections[] = [$category['title'], $category['body']];
                     }
-                    if ($sections === []) {
+                    if ($groups === [[]]) {
                         throw new RuntimeException('No readable lesson text was found. Upload a searchable document.');
                     }
-                    $topic->update(['document' => [...$metadata, 'status' => 'ready', 'error' => null,
-                        'source_input' => ['title' => $topic->title, 'lesson' => ['sections' => $sections]]]]);
+                    foreach ($groups as $categoryIndex => $sections) {
+                        $categoryTopic = $categoryIndex === 0 ? $topic : Topic::where('document->source_topic_id', $topic->id)
+                            ->where('document->path', $this->path)->where('document->category_index', $categoryIndex)->first();
+                        $categoryTitle = $categoryIndex === 0 ? $topic->title : mb_substr($topic->title, 0, 180).' — Part '.($categoryIndex + 1);
+                        if ($categoryTopic === null) {
+                            $categoryTopic = $term->topics()->create([
+                                'title' => $categoryTitle, 'slug' => Str::slug($categoryTitle).'-'.Str::lower(Str::random(8)),
+                                'status' => ContentStatus::Draft, 'estimated_minutes' => 1, 'order' => ++$order,
+                            ]);
+                        }
+                        $inputSections = array_map(fn (array $section): array => ['title' => $section[0], 'body' => $section[1]], $sections);
+                        $categoryText = implode(' ', array_column($inputSections, 'body'));
+                        $categoryTopic->update([
+                            'title' => $categoryTitle,
+                            'short_description' => mb_substr(preg_replace('/\s+/u', ' ', $categoryText) ?? $categoryText, 0, 500),
+                            'estimated_minutes' => max(1, min(240, (int) ceil(str_word_count($categoryText) / 180))),
+                            'document' => [...$metadata, 'category_index' => $categoryIndex, 'category_count' => count($groups), 'status' => 'ready', 'error' => null,
+                                'source_input' => ['title' => $categoryTitle, 'lesson' => ['sections' => $inputSections]]],
+                        ]);
+                    }
 
                     return;
                 }
@@ -148,6 +175,9 @@ class ImportTopicDocument implements ShouldQueue
             return;
         }
         if (($topic->document['path'] ?? null) !== $this->path) {
+            return;
+        }
+        if ($splitIntoTopics) {
             return;
         }
         foreach (Topic::where('document->source_topic_id', $topic->id)->where('document->path', $this->path)->orderBy('order')->cursor() as $category) {
