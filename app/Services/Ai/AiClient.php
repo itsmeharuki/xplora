@@ -202,7 +202,7 @@ class AiClient
                 } else {
                     $response = Http::withToken($apiKey)
                         ->acceptJson()
-                        ->withHeaders($nvidia ? ['NVCF-POLL-SECONDS' => '5'] : [])
+                        ->withHeaders($nvidia ? ['NVCF-POLL-SECONDS' => (string) max(1, min(60, (int) floor($requestTimeout)))] : [])
                         ->connectTimeout(min(5, $remaining))
                         ->timeout($requestTimeout)
                         ->post(rtrim($baseUrl, '/').'/chat/completions', $this->payload($model, $system, $user, $maxTokens));

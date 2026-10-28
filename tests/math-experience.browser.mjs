@@ -27,7 +27,7 @@ const fixture = (pathname) => ({ component: pathname === '/assessments/1' ? 'Ass
     progress: { started: true, lesson_viewed: true, evaluation_completed: false, activity_completed: false, completed: false, best_score: 0, activity_best_score: 0, attempts_count: 0 },
     note: { drawing: null, updated_at: null, save_url: '/notes' }, navigation: { previous: null, next: null },
 } });
-const browser = await puppeteer.launch({ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true });
+const browser = await puppeteer.launch({ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true, args: process.env.CI ? ['--no-sandbox'] : [] });
 try {
     const page = await browser.newPage();
     const errors = [];

@@ -146,7 +146,7 @@ return [
             'model' => env('XPLORA_NVIDIA_MODEL', 'nvidia/nemotron-3-super-120b-a12b'),
             'quiz_model' => env('XPLORA_NVIDIA_QUIZ_MODEL', 'nvidia/nemotron-3.5-lightning-30b-a3b'),
             'module_model' => env('XPLORA_NVIDIA_MODULE_MODEL', env('XPLORA_NVIDIA_QUIZ_MODEL', 'nvidia/nemotron-3.5-lightning-30b-a3b')),
-            'module_fallback_models' => ['nvidia/nemotron-3-super-120b-a12b'],
+            'module_fallback_models' => ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3-super-120b-a12b'],
             'fallback_after' => 15,
             'fallback_models' => ['nvidia/nemotron-3.5-lightning-30b-a3b'],
         ],

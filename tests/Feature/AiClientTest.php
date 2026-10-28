@@ -10,9 +10,26 @@ use Tests\TestCase;
 
 class AiClientTest extends TestCase
 {
+    public function test_configured_module_fallback_recovers_when_lightning_is_unavailable(): void
+    {
+        config(['xplora.ai.enabled' => true, 'xplora.ai.nvidia.api_key' => 'nvidia-test-key']);
+        Http::preventStrayRequests();
+        Http::fake(['integrate.api.nvidia.com/*' => fn ($request) => $request['model'] === 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+            ? Http::response(['choices' => [['message' => ['content' => '{"valid":true}'], 'finish_reason' => 'stop']]])
+            : Http::response([], 504)]);
+
+        $client = app(AiClient::class);
+        $this->assertSame(['valid' => true], $client->json('Return validated JSON', 'Mathematics',
+            accept: fn (array $data): bool => ($data['valid'] ?? null) === true,
+            model: config('xplora.ai.nvidia.module_model'),
+            fallbackModels: config('xplora.ai.nvidia.module_fallback_models')));
+        $this->assertNull($client->failureMessage());
+        Http::assertSentCount(2);
+    }
+
     public function test_pending_nvidia_response_is_polled_and_validated_instead_of_regenerated(): void
     {
-        config(['xplora.ai.nvidia.api_key' => 'nvidia-test-key']);
+        config(['xplora.ai.nvidia.api_key' => 'nvidia-test-key', 'xplora.ai.timeout' => 30]);
         $requestId = '12345678-1234-1234-1234-123456789abc';
         Http::fake([
             'integrate.api.nvidia.com/*' => Http::response([], 202, ['NVCF-REQID' => $requestId]),
@@ -23,7 +40,7 @@ class AiClientTest extends TestCase
 
         $this->assertSame(['ok' => true], app(AiClient::class)->json('Return JSON', 'Math',
             accept: fn (array $data): bool => ($data['ok'] ?? null) === true, model: 'nvidia/nemotron-3.5-lightning-30b-a3b'));
-        Http::assertSent(fn ($request): bool => $request->method() === 'POST' && $request->hasHeader('NVCF-POLL-SECONDS', '5'));
+        Http::assertSent(fn ($request): bool => $request->method() === 'POST' && $request->hasHeader('NVCF-POLL-SECONDS', '30'));
         Http::assertSentCount(2);
     }
 

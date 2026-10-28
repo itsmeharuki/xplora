@@ -44,6 +44,14 @@ jobs:
       - name: Check all application features
         run: php artisan test --compact
 
+      - name: Check student and teacher browser workflows
+        env:
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: |
+          for suite in topic-editor math-experience module-sync lesson-notebook arcade-survival memory-quest teacher-final-exam; do
+            node "tests/$suite.browser.mjs"
+          done
+
   deploy:
     needs: navigation-tests
     if: github.ref == 'refs/heads/main'

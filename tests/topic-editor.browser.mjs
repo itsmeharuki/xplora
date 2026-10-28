@@ -48,7 +48,7 @@ const exams = { component: 'Teacher/Dashboard', url: '/teacher', version: 'edito
     ],
 } };
 
-const browser = await puppeteer.launch({ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true });
+const browser = await puppeteer.launch({ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true, args: process.env.CI ? ['--no-sandbox'] : [] });
 try {
     const page = await browser.newPage();
     const errors = [];
@@ -160,7 +160,7 @@ try {
         await overflowCheck();
         await page.goto('http://xplora.test/teacher');
         await page.waitForSelector('#final-exams-section');
-        assert.equal(await page.$eval('#final-exams-section li:first-child button', (button) => button.disabled), false, 'Teachers can generate before section completion.');
+        assert.equal(await page.$eval('#final-exams-section li:first-child button', (button) => button.disabled), true, 'Teachers must wait for every approved student to complete the term.');
         assert.equal(await page.$eval('#final-exams-section li:last-child button', (button) => button.disabled), true, 'A current exam must not be generated again.');
         assert.match(await page.$eval('#final-exams-section', (node) => node.innerText), /53 questions/);
         assert.equal(await page.$eval('#final-score-1-2', (input) => input.value), '60');
