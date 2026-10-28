@@ -75,7 +75,10 @@ try {
             return false;
         });
         const openNotebook = async () => {
-            if (width < 1280) await page.click('#open-topic-notebook');
+            if (width < 1280) {
+                await page.locator('#open-topic-notebook').click();
+                await page.waitForFunction(() => document.querySelector('#open-topic-notebook')?.getAttribute('aria-expanded') === 'true');
+            }
             await page.waitForSelector('#topic-notebook canvas', { visible: true });
         };
         await page.setViewport({ width, height: 900 });
