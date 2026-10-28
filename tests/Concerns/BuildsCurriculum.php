@@ -23,7 +23,7 @@ trait BuildsCurriculum
     {
         foreach ($term->publishedTopics as $topic) {
             TopicProgress::updateOrCreate(['user_id' => $student->id, 'topic_id' => $topic->id], [
-                'lesson_viewed_at' => now(), 'evaluation_completed_at' => now(), 'completed_at' => now(),
+                'lesson_viewed_at' => now(), 'activity_completed_at' => now(), 'evaluation_completed_at' => now(), 'completed_at' => now(),
             ]);
         }
     }
@@ -38,6 +38,13 @@ trait BuildsCurriculum
         $section->unlockedTerms()->syncWithoutDetaching(Term::pluck('id')->all());
 
         return $student;
+    }
+
+    protected function prepareQuizFor(User $student, Topic $topic): void
+    {
+        $student->topicProgress()->updateOrCreate(['topic_id' => $topic->id], [
+            'lesson_viewed_at' => now(), 'activity_completed_at' => now(),
+        ]);
     }
 
     protected function makeTerm(array $overrides = []): Term

@@ -19,6 +19,9 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="XPLORA_APP_ENABLED" value="true" force="true"/>
+        <env name="XPLORA_RESEARCH_ENABLED" value="false" force="true"/>
+        <env name="NVIDIA_API_KEY" value="" force="true"/>
         <env name="XPLORA_AI_ENABLED" value="false" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

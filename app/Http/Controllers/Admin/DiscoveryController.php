@@ -52,6 +52,7 @@ class DiscoveryController extends Controller
     {
         $this->authorize('manage-content');
 
+        abort_if($topic->isManuallyAuthored(), 409, 'Use the manual minigame editor for this topic.');
         $context = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:120'],
             'short_description' => ['nullable', 'string', 'max:500'],

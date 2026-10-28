@@ -1,7 +1,6 @@
 import {
     ArrowRight,
     CalendarBlank,
-    ClipboardText,
     ListChecks,
     NotePencil,
     Notebook,
@@ -66,7 +65,6 @@ export default function Dashboard({
     const actions = [
         { title: 'Organize terms', description: 'Create terms and choose their order.', href: '/admin/terms', icon: CalendarBlank },
         { title: 'Manage topics & lessons', description: 'Edit lessons, questions and publishing status.', href: '/admin/topics', icon: Notebook },
-        { title: 'Build term assessments', description: 'Choose questions for end-of-term tests.', href: '/admin/assessments', icon: ClipboardText },
         { title: 'View student progress', description: 'Open a student to review scores and answers.', href: '/admin/students', icon: UsersThree },
         ...(canManageUsers ? [{ title: 'Manage users & sections', description: 'Create accounts and assign teachers to classes.', href: '/admin/users', icon: UsersThree }] : []),
     ];
@@ -88,13 +86,6 @@ export default function Dashboard({
         },
         { label: 'Questions', value: stats.questions, icon: ListChecks, href: '/admin/topics', hint: 'Edit inside a topic' },
         { label: 'Students', value: stats.students, icon: UsersThree, href: '/admin/students', hint: 'View learning progress' },
-        {
-            label: 'Assessments',
-            value: stats.assessments,
-            icon: ClipboardText,
-            href: '/admin/assessments',
-            hint: 'Published term tests',
-        },
     ];
 
     return (

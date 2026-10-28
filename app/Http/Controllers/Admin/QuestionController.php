@@ -23,7 +23,14 @@ class QuestionController extends Controller
         $this->assertChoicesValid($request);
 
         DB::transaction(function () use ($request, $topic) {
+            $current = Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
+            if ($current->isManuallyAuthored() && $current->questions()->count() >= 20) {
+                throw ValidationException::withMessages(['prompt' => 'A manual quiz can contain at most 20 questions.']);
+            }
             $validated = $request->validated();
+            if ($current->isManuallyAuthored()) {
+                $validated['status'] = $current->status;
+            }
             $choices = $validated['choices'] ?? [];
             unset($validated['choices'], $validated['in_evaluation']);
 
@@ -58,8 +65,12 @@ class QuestionController extends Controller
         $this->assertChoicesValid($request);
 
         DB::transaction(function () use ($request, $question) {
+            $current = Topic::whereKey($question->topic_id)->lockForUpdate()->firstOrFail();
             $validated = $request->validated();
-            $choices = $validated['choices'] ?? null;
+            if ($current->isManuallyAuthored()) {
+                $validated['status'] = $current->status;
+            }
+            $choices = $current->isManuallyAuthored() && $validated['type'] !== 'multiple_choice' ? [] : ($validated['choices'] ?? null);
             $inEvaluation = $validated['in_evaluation'] ?? null;
             unset($validated['choices'], $validated['in_evaluation']);
 
@@ -101,11 +112,17 @@ class QuestionController extends Controller
     {
         $this->authorize('manage-content');
 
+        DB::transaction(function () use ($question): void {
+            $topic = Topic::whereKey($question->topic_id)->lockForUpdate()->firstOrFail();
+            if ($topic->isManuallyAuthored() && $topic->isPublished() && $topic->evaluations()->first()?->questions()->count() <= 10) {
+                throw ValidationException::withMessages(['question' => 'Unpublish this topic before reducing its quiz below 10 questions.']);
+            }
+            $question->delete();
+        });
+
         $audit->handle($request->user(), 'question.deleted', 'question', $question->id, [
             'prompt' => mb_substr($question->prompt, 0, 60),
         ]);
-
-        $question->delete();
 
         return back()->with('success', 'Question deleted.');
     }
@@ -123,15 +140,21 @@ class QuestionController extends Controller
     {
         $evaluation ??= $topic->evaluations()->first();
 
+        if ($evaluation === null && $topic->isManuallyAuthored()) {
+            $evaluation = $topic->evaluations()->create(['title' => mb_substr($topic->title.' evaluation', 0, 120), 'passing_score' => 60, 'status' => $topic->status, 'generator' => 'manual']);
+        }
         if ($evaluation === null) {
             return;
         }
 
         $nextOrder = (int) $evaluation->evaluationQuestions()->max('order') + 1;
 
-        $evaluation->evaluationQuestions()->firstOrCreate(
+        $link = $evaluation->evaluationQuestions()->firstOrCreate(
             ['question_id' => $question->id],
             ['order' => $nextOrder, 'points' => $question->points],
         );
+        if ($topic->isManuallyAuthored()) {
+            $link->update(['points' => $question->points]);
+        }
     }
 }

@@ -23,6 +23,7 @@ class EvaluationPolicy
         return $evaluation->isPublished()
             && $evaluation->topic !== null
             && $evaluation->topic->isPublished()
+            && $evaluation->topic->quizLockReason($user) === null
             && ($evaluation->source_hash === null || $evaluation->source_hash === GenerateTopicEvaluation::sourceHash($evaluation->topic))
             && $user->can('view', $evaluation->topic);
     }

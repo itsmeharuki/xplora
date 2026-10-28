@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\GenerateTermAssessment;
 use App\Enums\ContentStatus;
 use App\Enums\Role;
 use App\Models\Activity;
@@ -151,7 +152,6 @@ class ModuleSweepTest extends TestCase
             ['/admin/terms', 'Admin/Terms'],
             ['/admin/topics', 'Admin/Topics'],
             ["/admin/topics/{$term['topic']->id}/edit", 'Admin/TopicEditor'],
-            ['/admin/assessments', 'Admin/Assessments'],
             ['/admin/students', 'Admin/Students'],
             ['/admin/users', 'Admin/Users'],
         ];
@@ -202,7 +202,7 @@ class ModuleSweepTest extends TestCase
 
         $this->actingAs($this->makeAdmin('root', Role::SystemAdmin));
 
-        $this->post("/admin/terms/{$term->id}/assessments")->assertSessionHas('success');
+        $this->assertNotNull(app(GenerateTermAssessment::class)->handle($term));
 
         $assessment = Assessment::sole();
         $this->assertSame($term->name.' final exam', $assessment->title);
@@ -213,16 +213,11 @@ class ModuleSweepTest extends TestCase
 
     public function test_building_an_assessment_with_no_published_questions_leaves_no_orphan(): void
     {
-        // A published term with no questions at all: the build must throw,
-        // and nothing may be persisted.
         $term = $this->makeTerm();
 
         $this->actingAs($this->makeAdmin('root', Role::SystemAdmin));
 
-        $this->post("/admin/terms/{$term->id}/assessments", [
-            'title' => 'Empty exam',
-            'passing_score' => 60,
-        ])->assertSessionHasErrors('questions');
+        $this->assertNull(app(GenerateTermAssessment::class)->handle($term));
 
         $this->assertSame(0, Assessment::count());
     }

@@ -2,11 +2,11 @@
 
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\ActivityController;
-use App\Http\Controllers\Admin\AssessmentController as AdminAssessmentController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DiscoveryController as AdminDiscoveryController;
 use App\Http\Controllers\Admin\EvaluationController as AdminEvaluationController;
 use App\Http\Controllers\Admin\LessonController as AdminLessonController;
+use App\Http\Controllers\Admin\ManualActivityController;
 use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
 use App\Http\Controllers\Admin\SectionController as AdminSectionController;
 use App\Http\Controllers\Admin\StudentProgressController as AdminStudentProgressController;
@@ -28,6 +28,7 @@ use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\RegisteredUserController;
 use App\Http\Controllers\ResultController;
 use App\Http\Controllers\Teacher\DashboardController as TeacherDashboardController;
+use App\Http\Controllers\Teacher\FinalExamController;
 use App\Http\Controllers\Teacher\TermAccessController;
 use App\Http\Controllers\TermController;
 use App\Http\Controllers\TopicController;
@@ -116,6 +117,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/learn/{term:slug}/{topic:slug}/activity', [ActivityController::class, 'submit'])
         ->middleware('throttle:60,1,activity.submit')
         ->name('activities.submit');
+    Route::post('/learn/{term:slug}/{topic:slug}/activity/check', [ActivityController::class, 'check'])
+        ->middleware('throttle:120,1,activity.play')->name('activities.check');
 
     Route::get('/progress', [ProgressController::class, 'show'])->name('progress');
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile');
@@ -142,6 +145,8 @@ Route::middleware('auth')->group(function () {
 
 Route::prefix('teacher')->name('teacher.')->middleware('auth')->group(function () {
     Route::get('/', [TeacherDashboardController::class, 'show'])->name('dashboard');
+    Route::post('/sections/{section}/terms/{term}/final-exam', [FinalExamController::class, 'store'])->middleware('throttle:6,1')->name('final-exams.store');
+    Route::put('/sections/{section}/terms/{term}/final-exam', [FinalExamController::class, 'update'])->name('final-exams.update');
     Route::patch('/sections/{section}/terms/{term}', [TermAccessController::class, 'update'])->name('terms.access');
 });
 
@@ -172,6 +177,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::put('/topics/{topic}/lesson', [AdminLessonController::class, 'update'])->name('topics.lesson');
     Route::post('/topics/{topic}/video/discover', [AdminDiscoveryController::class, 'video'])->name('topics.video');
     Route::post('/topics/{topic}/activity/generate', [AdminDiscoveryController::class, 'activity'])->name('topics.activity');
+    Route::put('/topics/{topic}/activity/manual', [ManualActivityController::class, 'update'])->name('topics.activity.manual');
     Route::put('/topics/{topic}/evaluation', [AdminEvaluationController::class, 'update'])->name('topics.evaluation');
     Route::post('/topics/{topic}/questions', [AdminQuestionController::class, 'store'])->name('topics.questions.store');
     Route::put('/questions/{question}', [AdminQuestionController::class, 'update'])->name('questions.update');
@@ -180,9 +186,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::get('/students', [AdminStudentProgressController::class, 'index'])->name('students.index');
     Route::get('/students/{student}', [AdminStudentProgressController::class, 'show'])->name('students.show');
 
-    Route::get('/assessments', [AdminAssessmentController::class, 'index'])->name('assessments.index');
-    Route::post('/terms/{term}/assessments', [AdminAssessmentController::class, 'store'])->name('assessments.store');
-    Route::put('/assessments/{assessment}', [AdminAssessmentController::class, 'update'])->name('assessments.update');
+    Route::redirect('/assessments', '/admin')->middleware('can:manage-content')->name('assessments.index');
 
     Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
     Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');

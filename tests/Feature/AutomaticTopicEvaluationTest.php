@@ -140,6 +140,7 @@ class AutomaticTopicEvaluationTest extends TestCase
         $this->assertSame(20, $evaluation->questions()->count());
         Http::assertSent(fn ($request): bool => str_contains($request['messages'][1]['content'], 'Use equations to budget a school trip.'));
         $student = $this->unlockTermsFor(User::factory()->create());
+        $this->prepareQuizFor($student, $topic);
         $this->actingAs($student)->get("/learn/{$term->slug}/{$topic->slug}/evaluation")->assertOk()
             ->assertInertia(fn (Assert $page) => $page->has('questions', 20)
                 ->missing('questions.0.correct_answer')->missing('questions.0.explanation')
@@ -262,6 +263,7 @@ class AutomaticTopicEvaluationTest extends TestCase
 
     public function test_draft_topic_questions_are_previewable_and_publishing_makes_the_evaluation_available(): void
     {
+        config()->set('xplora.ai.pipeline', false);
         Http::fake(['ai.example.test/*' => Http::response($this->response($this->questions()))]);
         $term = $this->makeTerm();
         $this->actingAs(User::factory()->contentAdmin()->create())

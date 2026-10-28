@@ -51,6 +51,7 @@ class SourceModuleLearningTest extends TestCase
         $this->assertGreaterThan(0, count($topic->publishedActivity()->rounds()));
         $this->get('/admin/topics')->assertInertia(fn (AssertableInertia $page) => $page->where('topics.0.questions', $topic->publishedEvaluation()->questions()->count()));
         $student = $this->unlockTermsFor(User::factory()->create());
+        $this->prepareQuizFor($student, $topic);
         $this->actingAs($student)->get('/learn/'.$term->slug.'/'.$topic->slug.'/evaluation')->assertOk()->assertDontSee('correct_answer', false);
         $assessment = app(GenerateTermAssessment::class)->handle($term);
         $this->assertNotNull($assessment);

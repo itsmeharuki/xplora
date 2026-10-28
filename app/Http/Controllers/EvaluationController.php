@@ -19,6 +19,7 @@ class EvaluationController extends Controller
         abort_unless($topic->term_id === $term->id, 404);
         $this->authorize('view', $topic);
         abort_unless($request->user()->canTakeQuizzes(), 403);
+        abort_if($topic->quizLockReason($request->user()) !== null, 403, $topic->quizLockReason($request->user()));
         $evaluation = $generate->handle($topic);
 
         return $evaluation

@@ -1,5 +1,5 @@
 import useContentGeneration from '@/lib/useContentGeneration';
-import { CaretLeft, CaretRight, Check, Circle, Trophy } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, Check, Circle, Note, Trophy, X } from '@phosphor-icons/react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import MathText from '@/components/MathText';
@@ -32,6 +32,7 @@ interface TopicProps {
     };
     lesson: {
         id: number;
+        references?: { title: string; url: string }[];
         title: string;
         introduction: string | null;
         sections: { id: number; title: string | null; body: string }[];
@@ -48,6 +49,7 @@ interface TopicProps {
     } | null;
     evaluation: {
         id: number;
+        current?: boolean;
         title: string;
         instructions: string | null;
         passing_score: number;
@@ -60,6 +62,9 @@ interface TopicProps {
         instructions: string | null;
         rounds: GameRound[];
         flashcards?: { card_id: number; term: string; definition: string; hint: string }[];
+        boards?: { round_indexes: number[]; tiles: string[] }[];
+        revision?: string;
+        check_url?: string;
         passing_percentage: number;
     } | null;
     progress: TopicProgressState;
@@ -88,6 +93,11 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
     const [stage, setStage] = useState<Stage>(initialStage);
     const [localProgress, setLocalProgress] = useState<TopicProgressState>(progress);
     const [gameCompleted, setGameCompleted] = useState(progress.activity_completed);
+    const quizLockReason = lesson && !localProgress.lesson_viewed
+        ? 'Read the lesson before starting the topic quiz.'
+        : activity && !gameCompleted
+          ? 'Complete the practice game before starting the topic quiz.'
+          : null;
     const [generationKind, setGenerationKind] = useState<'activity' | 'evaluation' | null>(null);
     const generationKindRef = useRef(generationKind);
     generationKindRef.current = generationKind;
@@ -97,59 +107,42 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
     });
     const generating = generation.busy ? (generationKind ?? 'activity') : null;
     const prepare = (kind: 'activity' | 'evaluation') => {
+        if (kind === 'evaluation') {
+            if (quizLockReason) return;
+            if (evaluation && evaluation.question_count > 0 && evaluation.current !== false) {
+                router.visit(`${baseUrl}/evaluation`);
+                return;
+            }
+        }
         setGenerationKind(kind);
         void generation.run(`/generation/topics/${topic.id}/${kind}`);
     };
 
     const sections = lesson?.sections ?? [];
 
-    /* ------------------------------------------------------------------
-     | Guided reading
-     |
-     | "I've read this" in one click is not reading. A student who has not
-     | finished the lesson steps through it one section at a time, and each
-     | section unlocks the next only after a minimum dwell time AND its end
-     | has actually been scrolled into view. Staff previews and re-reads
-     | (guided = false) move through the steps freely.
-     * ------------------------------------------------------------------*/
     const guided = canTake && !localProgress.lesson_viewed && sections.length > 0;
 
     const [step, setStep] = useState(0);
-    const [dwell, setDwell] = useState(0);
-    const [dwellStep, setDwellStep] = useState(0);
     const [reachedEnd, setReachedEnd] = useState(false);
     const [readSteps, setReadSteps] = useState<number[]>([]);
+    const [notebookOpen, setNotebookOpen] = useState(false);
     const [savingLesson, setSavingLesson] = useState(false);
     const cardRef = useRef<HTMLDivElement>(null);
     const sectionRef = useRef<HTMLDivElement>(null);
+    const notebookCloseRef = useRef<HTMLButtonElement>(null);
 
-    const sectionWords = (sections[step]?.body ?? '').trim().split(/\s+/).filter(Boolean).length;
-    // ~150ms per word, clamped to 4–15s: enough to force a real pass over
-    // the text without ever feeling like a timer penalty.
-    const requiredMs = Math.min(15000, Math.max(4000, sectionWords * 150));
-    const stepReady = !guided || readSteps.includes(step) || (dwell >= requiredMs && reachedEnd);
-    const timeLeft = Math.max(0, Math.ceil((requiredMs - dwell) / 1000));
+    const stepReady = !guided || readSteps.includes(step) || reachedEnd;
 
-    // Reset the dwell clock during render when the step changes — doing it
-    // in an effect would let the previous section's elapsed time leak into
-    // the auto-complete check for a frame, instantly marking the new
-    // section as read.
-    if (dwellStep !== step) {
-        setDwellStep(step);
-        setDwell(0);
-    }
-
-    // Dwell timer for the section currently on screen.
     useEffect(() => {
-        if (stage !== 'lesson' || !guided || readSteps.includes(step)) {
-            return undefined;
+        if (notebookOpen && stage === 'lesson') {
+            notebookCloseRef.current?.focus({ preventScroll: true });
         }
+    }, [notebookOpen, stage]);
 
-        const start = Date.now();
-        const timer = window.setInterval(() => setDwell(Date.now() - start), 200);
-
-        return () => window.clearInterval(timer);
-    }, [stage, guided, step, readSteps]);
+    const closeNotebook = () => {
+        setNotebookOpen(false);
+        document.getElementById('open-topic-notebook')?.focus({ preventScroll: true });
+    };
 
     // "Reached the end": the section's bottom edge is on screen. Content
     // that fits the viewport satisfies this immediately.
@@ -160,9 +153,11 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
 
         const check = () => {
             const element = sectionRef.current;
-            setReachedEnd(
-                !element || element.getBoundingClientRect().bottom <= window.innerHeight + 64,
-            );
+            const endVisible = !element || element.getBoundingClientRect().bottom <= window.innerHeight + 64;
+            setReachedEnd(endVisible);
+            if (guided && endVisible) {
+                setReadSteps((current) => current.includes(step) ? current : [...current, step]);
+            }
         };
         check();
         window.addEventListener('scroll', check, { passive: true });
@@ -172,14 +167,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
             window.removeEventListener('scroll', check);
             window.removeEventListener('resize', check);
         };
-    }, [stage, step]);
-
-    // Both conditions met → the section counts as read and unlocks the next.
-    useEffect(() => {
-        if (guided && dwell >= requiredMs && reachedEnd && !readSteps.includes(step)) {
-            setReadSteps((current) => [...current, step]);
-        }
-    }, [guided, dwell, requiredMs, reachedEnd, step, readSteps]);
+    }, [stage, step, guided]);
 
     const startTopic = () => {
         // "Topic started" is a real learning event — recorded when the
@@ -224,6 +212,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
         if (bounded === step) return;
         // Forward movement requires the current section to be read.
         if (bounded > step && !stepReady) return;
+        setReachedEnd(false);
         setStep(bounded);
 
         // New section renders above the buttons — bring its start back into
@@ -259,7 +248,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
             : 100;
 
     return (
-        <StudentLayout>
+        <StudentLayout wide>
             <nav aria-label="Breadcrumb" className="mb-3 text-sm text-muted">
                 <Link href="/learn" className="hover:text-primary-dark">
                     Learn
@@ -281,7 +270,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                     )}
                 </div>
                 <p className="mt-1 text-sm text-muted">
-                    Topic {topic.position} of {topic.total} · ~{topic.estimated_minutes} minutes
+                    Topic {topic.position} of {topic.total} · Read at your own pace
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-2" aria-label="Topic stages">
@@ -319,7 +308,8 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                 )}
             </div>
 
-            <div className="space-y-5">
+            <div className={cn('grid items-start gap-5', stage === 'lesson' && 'xl:grid-cols-[minmax(0,1fr)_26rem]')}>
+              <div className={cn('min-w-0 space-y-5', stage === 'notes' && 'hidden')}>
                 {stage === 'intro' && (
                     <Card className="page-enter">
                         <p className="text-xs font-bold uppercase tracking-wide text-primary-dark">What you will learn</p>
@@ -327,10 +317,6 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                             {topic.learning_objective || topic.short_description || 'Open this topic to get started.'}
                         </p>
                         <dl className="mt-4 flex flex-wrap gap-4 text-sm text-muted">
-                            <div>
-                                <dt className="font-semibold text-ink">Estimated time</dt>
-                                <dd>{topic.estimated_minutes} minutes</dd>
-                            </div>
                             {evaluation && (
                                 <div>
                                     <dt className="font-semibold text-ink">Evaluation</dt>
@@ -354,6 +340,12 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
 
                 {stage === 'lesson' && (
                     <div className="space-y-5 page-enter">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-sm text-muted">Read at your own pace and use your notebook as you go.</p>
+                            <Button id="open-topic-notebook" variant="secondary" className="fixed bottom-20 right-4 z-30 shadow-lg xl:hidden" aria-controls="topic-notebook" aria-expanded={notebookOpen} onClick={() => setNotebookOpen((open) => !open)}>
+                                <Note size={18} aria-hidden="true" /> {notebookOpen ? 'Hide notebook' : 'Open notebook'}
+                            </Button>
+                        </div>
                         {lesson && sections.length > 0 ? (
                             <div ref={cardRef}>
                                 <Card>
@@ -375,7 +367,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                     <div className="mt-4">
                                         <ProgressBar
                                             value={
-                                                sections.length > 0
+                                                localProgress.lesson_viewed ? 100 : sections.length > 0
                                                     ? (readSteps.filter((index) => index < sections.length).length /
                                                           sections.length) *
                                                           100
@@ -427,7 +419,7 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                     <section
                                         key={step}
                                         ref={sectionRef}
-                                        className="page-enter mt-5 rounded-2xl bg-canvas p-4 sm:p-5"
+                                        className="page-enter mt-5 rounded-2xl bg-canvas p-4 sm:p-5 xl:[&_.lesson-content]:max-w-none"
                                     >
                                         <p className="text-xs font-bold uppercase tracking-wide text-primary-dark">
                                             Step {step + 1}
@@ -436,54 +428,16 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                             <h3 className="mt-1 font-bold text-ink">{sections[step].title}</h3>
                                         )}
                                         <div className="mt-5"><LessonContent text={sections[step]?.body ?? ''} /></div>
+                                        {step === sections.length - 1 && !!lesson?.references?.length && <div className="mt-6 border-t border-line pt-4">
+                                            <h4 className="text-sm font-semibold text-ink">Explore the math references</h4>
+                                            <ul className="mt-3 space-y-2">{lesson.references.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary-dark underline [overflow-wrap:anywhere]">{source.title}</a></li>)}</ul>
+                                        </div>}
                                     </section>
 
-                                    {/* Reading meter — only in guided mode, and only while the
-                                        section has not been read yet. */}
-                                    {guided && !readSteps.includes(step) && (
-                                        <div
-                                            aria-live="polite"
-                                            className="mt-4 rounded-2xl border border-line bg-white px-4 py-3"
-                                        >
-                                            {stepReady ? (
-                                                <p className="flex items-center gap-2 text-sm font-semibold text-primary-dark">
-                                                    <Check size={16} weight="duotone" aria-hidden="true" />
-                                                    Section read — continue when you are ready.
-                                                </p>
-                                            ) : (
-                                                <>
-                                                    <div className="flex items-center justify-between gap-3 text-sm">
-                                                        <span className="font-semibold text-ink">
-                                                            {reachedEnd
-                                                                ? 'Reading…'
-                                                                : 'Scroll to the end of this section'}
-                                                        </span>
-                                                        <span className="shrink-0 font-semibold text-muted">
-                                                            {timeLeft}s
-                                                        </span>
-                                                    </div>
-                                                    <div className="mt-2">
-                                                        <ProgressBar
-                                                            value={
-                                                                reachedEnd
-                                                                    ? Math.min(
-                                                                          100,
-                                                                          (dwell / requiredMs) * 100,
-                                                                      )
-                                                                    : 0
-                                                            }
-                                                            showValue={false}
-                                                            label="Section read time"
-                                                        />
-                                                    </div>
-                                                    <p className="mt-2 text-xs text-muted">
-                                                        {reachedEnd
-                                                            ? 'Take your time — the next section unlocks in a moment.'
-                                                            : 'Read through, then scroll down to the end of the section.'}
-                                                    </p>
-                                                </>
-                                            )}
-                                        </div>
+                                    {guided && !stepReady && (
+                                        <p role="status" className="mt-4 text-sm text-muted">
+                                            Scroll to the end of this section, then continue whenever you are ready.
+                                        </p>
                                     )}
 
                                     <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -584,16 +538,6 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                     </Card>
                 )}
 
-                {stage === 'notes' && (
-                    <div className="space-y-5 page-enter">
-                        <TopicNotebook
-                            saveUrl={note.save_url}
-                            initialDrawing={note.drawing}
-                            updatedAt={note.updated_at}
-                        />
-                    </div>
-                )}
-
                 {stage === 'practice' && (
                     <div className="space-y-5 page-enter">
                         <Card>
@@ -627,7 +571,8 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                         {(!evaluation || evaluation.question_count === 0) && canTake && <Card>
                             <CardTitle>Topic assessment</CardTitle>
                             <p className="my-3 text-sm text-muted">Your quiz is generated from this topic and graded automatically.</p>
-                            <Button loading={generating === 'evaluation'} disabled={generating !== null} onClick={() => prepare('evaluation')}>Start topic quiz</Button>
+                            {quizLockReason && <p role="status" className="mb-3 text-sm text-muted">{quizLockReason}</p>}
+                            <Button loading={generating === 'evaluation'} disabled={generating !== null || quizLockReason !== null} onClick={() => prepare('evaluation')}>Start topic quiz</Button>
                         </Card>}
 
                         {evaluation && evaluation.question_count > 0 && canTake && (
@@ -644,24 +589,28 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                                             <p className="mt-1 text-sm text-muted">{evaluation.instructions}</p>
                                         )}
                                     </div>
-                                    <Button loading={generating === 'evaluation'} disabled={generating !== null} onClick={() => prepare('evaluation')}>
+                                    <Button loading={generating === 'evaluation'} disabled={generating !== null || quizLockReason !== null} onClick={() => prepare('evaluation')}>
                                         {localProgress.evaluation_completed ? 'Try again' : 'Start topic quiz'}
                                     </Button>
                                 </div>
+                                {quizLockReason && <p role="status" className="mt-3 text-sm text-muted">{quizLockReason}</p>}
                             </Card>
                         )}
 
                         {activity && canTake && (
                             <ActivityGame
-                                key={activity.id}
+                                key={`${activity.id}-${activity.revision ?? 'legacy'}`}
                                 activity={{
                                     title: activity.title,
                                     instructions: activity.instructions,
                                     rounds: activity.rounds,
                                     flashcards: activity.flashcards,
+                                    boards: activity.boards,
+                                    revision: activity.revision,
                                     passing_percentage: activity.passing_percentage,
                                 }}
                                 submitUrl={`${baseUrl}/activity`}
+                                checkUrl={activity.check_url}
                                 initialBestScore={localProgress.activity_best_score}
                                 initiallyCompleted={localProgress.activity_completed}
                                 onResult={(completed, activityCompleted) => {
@@ -735,6 +684,30 @@ export default function Topic({ term, topic, lesson, evaluation, activity, progr
                         )}
                     </div>
                 )}
+              </div>
+              <aside
+                  id="topic-notebook"
+                  aria-label="Topic notebook"
+                  hidden={stage !== 'lesson' && stage !== 'notes'}
+                  onKeyDown={(event) => {
+                      if (event.key === 'Escape' && stage === 'lesson' && notebookOpen) {
+                          closeNotebook();
+                      }
+                  }}
+                  className={cn(
+                      'min-w-0',
+                      stage === 'lesson' && 'fixed inset-x-3 bottom-20 z-40 max-h-[60dvh] overflow-y-auto rounded-3xl border border-line bg-canvas shadow-xl xl:sticky xl:inset-x-auto xl:bottom-auto xl:top-24 xl:z-auto xl:max-h-none xl:overflow-visible xl:rounded-none xl:border-0 xl:bg-transparent xl:shadow-none',
+                      stage === 'lesson' && !notebookOpen && 'hidden xl:block',
+                  )}
+              >
+                  {stage === 'lesson' && <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-canvas px-4 py-2 xl:hidden">
+                      <p className="text-sm font-semibold text-ink">Notes while you read</p>
+                      <button ref={notebookCloseRef} type="button" aria-label="Close notebook" onClick={closeNotebook} className="rounded-xl p-2 text-ink hover:bg-primary-light focus-visible:outline-2 focus-visible:outline-primary">
+                          <X size={20} aria-hidden="true" />
+                      </button>
+                  </div>}
+                  <TopicNotebook key={topic.id} saveUrl={note.save_url} initialDrawing={note.drawing} updatedAt={note.updated_at} />
+              </aside>
             </div>
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">

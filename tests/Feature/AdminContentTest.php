@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\GenerateTopicModule;
 use App\Enums\ContentStatus;
 use App\Enums\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -102,7 +103,8 @@ class AdminContentTest extends TestCase
     public function test_publishing_a_topic_makes_it_visible_to_students(): void
     {
         $term = $this->makeTerm();
-        $topic = $this->makeTopic($term, ['status' => 'draft']);
+        $topic = $this->makeTopic($term, ['status' => 'draft', 'title' => 'Algebra', 'short_description' => 'basics of algebra']);
+        $this->assertNotNull(app(GenerateTopicModule::class)->handle($topic, fn () => null));
         $admin = $this->makeContentAdmin();
 
         $student = $this->makeStudent();
@@ -111,7 +113,7 @@ class AdminContentTest extends TestCase
 
         $this->actingAs($admin);
         $this->patch("/admin/topics/{$topic->id}/status", ['status' => 'published'])
-            ->assertRedirect();
+            ->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame(ContentStatus::Published, $topic->fresh()->status);
 
@@ -123,14 +125,12 @@ class AdminContentTest extends TestCase
     {
         $term = $this->makeTerm();
         $admin = $this->makeContentAdmin();
+        $topic = $this->makeTopic($term, ['title' => 'Algebra', 'slug' => 'audited-topic', 'short_description' => 'basics of algebra', 'status' => 'draft']);
+        $this->assertNotNull(app(GenerateTopicModule::class)->handle($topic, fn () => null));
 
         $this->actingAs($admin);
-        $this->patch("/admin/topics/{$term->topics()->create([
-            'title' => 'Audited topic',
-            'slug' => 'audited-topic',
-            'order' => 1,
-            'status' => 'draft',
-        ])->id}/status", ['status' => 'published']);
+        $this->patch("/admin/topics/{$topic->id}/status", ['status' => 'published'])
+            ->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('audit_logs', [
             'user_id' => $admin->id,

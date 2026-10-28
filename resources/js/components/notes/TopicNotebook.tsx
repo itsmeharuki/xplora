@@ -56,7 +56,7 @@ export default function TopicNotebook({
                     <div>
                         <CardTitle>My notebook</CardTitle>
                         <p className="mt-0.5 text-sm text-muted">
-                            Work things out with a pen — your page is saved to this topic.
+                            Jot down formulas and work through examples while you read. Save your page to keep it with this topic.
                         </p>
                     </div>
                 </div>
@@ -64,7 +64,7 @@ export default function TopicNotebook({
             </div>
 
             <div className="mt-4">
-                <DrawingPad value={initialDrawing} onChange={setDrawing} height={340} ariaLabel="Notebook drawing area" />
+                <DrawingPad value={drawing} onChange={setDrawing} height={280} ariaLabel="Notebook drawing area" />
             </div>
 
             {error && (
@@ -96,6 +96,8 @@ function StatusPill({ savedAt, dirty }: { savedAt: string | null; dirty: boolean
 
     return (
         <span
+            role="status"
+            aria-live="polite"
             className={cn(
                 'shrink-0 rounded-full px-3 py-1 text-xs font-bold',
                 dirty ? 'bg-accent/25 text-[#8a6d00]' : 'bg-primary-light text-primary-dark',

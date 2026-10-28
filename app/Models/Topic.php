@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'term_id', 'title', 'slug', 'short_description', 'learning_objective',
-    'estimated_minutes', 'order', 'status', 'document',
+    'estimated_minutes', 'order', 'status', 'document', 'authoring_mode',
 ])]
 class Topic extends Model
 {
@@ -103,6 +103,24 @@ class Topic extends Model
     public function isPublished(): bool
     {
         return $this->status === ContentStatus::Published;
+    }
+
+    public function isManuallyAuthored(): bool
+    {
+        return $this->authoring_mode === 'manual';
+    }
+
+    public function quizLockReason(User $user): ?string
+    {
+        $progress = $this->progress()->where('user_id', $user->id)->first();
+        if ($this->publishedLesson() !== null && $progress?->lesson_viewed_at === null) {
+            return 'Read the lesson before starting the topic quiz.';
+        }
+        if ($this->publishedActivity() !== null && $progress?->activity_completed_at === null) {
+            return 'Complete the practice game before starting the topic quiz.';
+        }
+
+        return null;
     }
 
     public function scopePublished(Builder $query): Builder

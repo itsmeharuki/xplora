@@ -193,34 +193,10 @@ class SearchPaginationTest extends TestCase
                 ->where('summary.students', 1));
     }
 
-    public function test_admin_assessment_search_filters_the_grouped_list(): void
+    public function test_retired_admin_assessment_search_returns_to_the_dashboard(): void
     {
         $this->actingAs($this->makeUser('editor', Role::ContentAdmin));
-
-        $algebra = $this->makeTerm(['name' => 'Algebra']);
-        $geometry = $this->makeTerm(['name' => 'Geometry']);
-
-        $this->makeAssessment($algebra, [], ['title' => 'Algebra checkpoint']);
-        $this->makeAssessment($algebra, [], ['title' => 'Final review']);
-        $this->makeAssessment($geometry, [], ['title' => 'Midterm diagnostics']);
-
-        // A title hit narrows the assessments inside a term.
-        $this->get('/admin/assessments?search=diagnostics')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Admin/Assessments')
-                ->has('terms', 1)
-                ->has('terms.0.assessments', 1)
-                ->where('terms.0.assessments.0.title', 'Midterm diagnostics')
-                ->where('filters.search', 'diagnostics'));
-
-        // A term-name hit keeps every assessment of that term.
-        $this->get('/admin/assessments?search=Algebra')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->has('terms', 1)
-                ->has('terms.0.assessments', 2)
-                ->where('filters.search', 'Algebra'));
+        $this->get('/admin/assessments?search=diagnostics')->assertRedirect('/admin');
     }
 
     public function test_students_can_search_and_page_through_terms(): void

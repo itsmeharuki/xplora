@@ -11,6 +11,7 @@ import {
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import DashboardGuide from '@/components/DashboardGuide';
+import TeacherFinalExams, { type FinalExamRow } from '@/components/TeacherFinalExams';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import Card, { CardTitle } from '@/components/ui/Card';
@@ -71,8 +72,10 @@ export default function Dashboard({
     summary,
     section_options,
     sections_pagination,
+    final_exams,
 }: {
     sections: SectionRow[];
+    final_exams: FinalExamRow[];
     students: StudentRow[];
     pending: PendingRow[];
     filters: { search?: string; pending_search?: string; section?: number | null };
@@ -299,6 +302,7 @@ export default function Dashboard({
                         </select>
                     </div>
                 )}
+                <TeacherFinalExams rows={final_exams} />
                 <div className="stagger-enter grid gap-6 lg:grid-cols-5">
                     {/* Students */}
                     {/* min-w-0: grid items default to a content-based minimum — a

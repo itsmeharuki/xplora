@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { postJson } from '@/lib/http';
 
-interface GenerationState { status: 'queued' | 'running' | 'completed' | 'failed'; message: string; progress?: number; created_at?: string | null }
+interface GenerationState { status: 'queued' | 'running' | 'completed' | 'failed'; message: string; progress?: number; created_at?: string | null; updated_at?: string | null }
 
 export default function useContentGeneration(key: string, onReady: () => void) {
     const storageKey = `xplora:generation:${key}`;
@@ -86,7 +86,8 @@ export default function useContentGeneration(key: string, onReady: () => void) {
                     setError(state.message);
                     return;
                 }
-                if (Date.now() - started > 15 * 60 * 1000) {
+                const updatedAt = state.updated_at ? Date.parse(state.updated_at) : createdAt;
+                if (Date.now() - (Number.isFinite(updatedAt) ? updatedAt : started) > 15 * 60 * 1000) {
                     setId(null);
                     setError('Generation is taking longer than expected. You can continue browsing and refresh later to check your content.');
                     return;

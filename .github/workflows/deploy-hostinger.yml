@@ -41,6 +41,9 @@ jobs:
       - name: Check all role and public navigation
         run: npm run test:navigation
 
+      - name: Check all application features
+        run: php artisan test --compact
+
   deploy:
     needs: navigation-tests
     if: github.ref == 'refs/heads/main'
@@ -137,7 +140,7 @@ jobs:
             --exclude='public/hot' --exclude='public/storage' \
             --exclude='public/fonts-manifest.dev.json' \
             -czf "$RUNNER_TEMP/xplora-release.tar.gz" \
-            app artisan bootstrap config database/migrations public resources routes vendor composer.json composer.lock index.php .htaccess
+            app artisan bootstrap config database/migrations database/seeders public resources routes vendor composer.json composer.lock index.php .htaccess
 
       - name: Upload and deploy
         env:

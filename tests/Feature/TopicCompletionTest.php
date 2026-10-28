@@ -52,17 +52,19 @@ class TopicCompletionTest extends TestCase
         $this->assertNotNull($progress->started_at);
         $this->assertNull($progress->completed_at);
 
-        // Evaluation only (no lesson read yet).
+        $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [
+            'answers' => [(string) $question->id => '3'],
+        ])->assertForbidden();
+
+        $progress->refresh();
+        $this->assertNull($progress->evaluation_completed_at);
+        $this->assertNull($progress->completed_at);
+
+        $this->post("/learn/{$term->slug}/{$topic->slug}/lesson-viewed")->assertRedirect();
+        $this->assertNull($progress->fresh()->completed_at);
         $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [
             'answers' => [(string) $question->id => '3'],
         ])->assertRedirect();
-
-        $progress->refresh();
-        $this->assertNotNull($progress->evaluation_completed_at);
-        $this->assertNull($progress->completed_at);
-
-        // Lesson read completes the topic.
-        $this->post("/learn/{$term->slug}/{$topic->slug}/lesson-viewed")->assertRedirect();
 
         $progress->refresh();
         $this->assertNotNull($progress->lesson_viewed_at);
@@ -85,7 +87,7 @@ class TopicCompletionTest extends TestCase
         $this->post("/learn/{$term->slug}/{$topic->slug}/lesson-viewed")->assertRedirect();
         $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [
             'answers' => [(string) $question->id => '3'],
-        ])->assertRedirect();
+        ])->assertForbidden();
 
         $progress = TopicProgress::where('user_id', $student->id)->first();
         $this->assertNull($progress->completed_at, 'Activity is still required');
@@ -93,7 +95,10 @@ class TopicCompletionTest extends TestCase
         // Submit the mini-game with all answers correct.
         $this->postJson("/learn/{$term->slug}/{$topic->slug}/activity", [
             'answers' => ['0' => 4, '1' => 5, '2' => 6, '3' => 5, '4' => 5],
-        ])->assertOk()->assertJsonPath('result.percentage', 100)->assertJsonPath('topic_completed', true);
+        ])->assertOk()->assertJsonPath('result.percentage', 100)->assertJsonPath('topic_completed', false);
+        $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [
+            'answers' => [(string) $question->id => '3'],
+        ])->assertRedirect();
 
         $progress->refresh();
         $this->assertNotNull($progress->activity_completed_at);
@@ -117,7 +122,7 @@ class TopicCompletionTest extends TestCase
         $this->post("/learn/{$term->slug}/{$topic->slug}/lesson-viewed")->assertRedirect();
         $this->post("/learn/{$term->slug}/{$topic->slug}/evaluation", [
             'answers' => [(string) $question->id => '3'],
-        ])->assertRedirect();
+        ])->assertForbidden();
 
         // Wrong answers only (0%).
         $this->postJson("/learn/{$term->slug}/{$topic->slug}/activity", [

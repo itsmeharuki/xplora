@@ -43,6 +43,7 @@ class EvaluationSubmissionTest extends TestCase
     private function submit(array $setup, array $answers, array $extra = [])
     {
         $topic = $setup['topic'];
+        $this->prepareQuizFor(auth()->user(), $topic);
 
         return $this->post("/learn/{$topic->term->slug}/{$topic->slug}/evaluation", [
             'answers' => $answers,

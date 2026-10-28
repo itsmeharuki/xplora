@@ -224,12 +224,9 @@ class DynamicAssessmentTest extends TestCase
         $term = $this->makeTerm();
         $first = $this->makeTopic($term, ['title' => 'Linear equations']);
         $second = $this->makeTopic($term, ['title' => 'Fractions']);
-        $this->actingAs(User::factory()->contentAdmin()->create());
+        $assessment = app(GenerateTermAssessment::class)->handle($term);
 
-        $this->post("/admin/terms/{$term->id}/assessments", ['title' => 'Full topic assessment', 'passing_score' => 60])
-            ->assertRedirect()->assertSessionHasNoErrors();
-
-        $assessment = Assessment::sole();
+        $this->assertNotNull($assessment);
         $this->assertSame(80, $assessment->questions()->count());
         $this->assertSame(40, $assessment->questions()->where('questions.topic_id', $first->id)->count());
         $this->assertSame(40, $assessment->questions()->where('questions.topic_id', $second->id)->count());

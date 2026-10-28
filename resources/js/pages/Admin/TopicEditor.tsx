@@ -3,6 +3,8 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import GenerationStatus from '@/components/GenerationStatus';
 import QuestionPreview from '@/components/QuestionPreview';
+import ManualQuizEditor from '@/components/ManualQuizEditor';
+import ManualGameEditor, { type ManualGames } from '@/components/ManualGameEditor';
 import Pagination from '@/components/ui/Pagination';
 import ExpandableText from '@/components/ui/ExpandableText';
 import useContentGeneration from '@/lib/useContentGeneration';
@@ -12,7 +14,6 @@ import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
 import { Input, Select, Textarea } from '@/components/ui/FormField';
 import AdminLayout from '@/layouts/AdminLayout';
-import useDocumentUpload from '@/lib/useDocumentUpload';
 import useModuleSync from '@/lib/useModuleSync';
 
 interface TopicProps {
@@ -25,6 +26,8 @@ interface TopicProps {
     order: number;
     status: string;
     term_id: number;
+    generation_id?: string | null;
+    authoring_mode: 'ai' | 'manual';
 }
 
 interface QuestionProps {
@@ -71,12 +74,14 @@ export default function TopicEditor({
     activity,
     questions,
     evaluation,
+    research,
     document,
     document_formats,
     document_max_bytes,
     document_categories,
 }: {
     topic: TopicProps;
+    research: { status: string | null; sources: { title: string; url: string }[] };
     document_formats: string[];
     document_max_bytes: number;
     document_categories: { id: number; title: string; status: string }[];
@@ -105,14 +110,14 @@ export default function TopicEditor({
         type: string;
         generator: string | null;
         generated_at: string | null;
+        mini_games: ManualGames;
         rounds: { type: string; prompt: string; options: (string | number)[]; answer: string | number }[];
     } | null;
     questions: QuestionProps[];
     evaluation: { id: number; title: string; passing_score: number; status: string; questions_count: number; generator: string | null; is_current: boolean };
 }) {
-    const documentForm = useForm({ document: null as File | null });
+    const manual = topic.authoring_mode === 'manual';
     const assessmentForm = useForm({ title: evaluation.title, passing_score: String(evaluation.passing_score), status: evaluation.status });
-    const upload = useDocumentUpload(document_max_bytes);
     const topicForm = useForm({
         term_id: topic.term_id,
         title: topic.title,
@@ -134,7 +139,7 @@ export default function TopicEditor({
         video_title: lesson?.video?.title ?? '',
         video_url: lesson?.video?.url ?? '',
         video_duration_seconds: lesson?.video?.duration_seconds ?? 0,
-        auto_video: lesson?.video?.source !== 'manual',
+        auto_video: !manual && lesson?.video?.source !== 'manual',
     });
 
     const [findingVideo, setFindingVideo] = useState(false);
@@ -191,6 +196,9 @@ export default function TopicEditor({
         if (flash.generation_id) generation.watch(flash.generation_id);
     }, [flash.generation_id, generation.watch]);
     useEffect(() => {
+        if (topic.generation_id) generation.watch(topic.generation_id);
+    }, [topic.generation_id, generation.watch]);
+    useEffect(() => {
         if (!generation.busy) {
             setFindingVideo(false);
             setGeneratingGame(false);
@@ -216,14 +224,18 @@ export default function TopicEditor({
     return (
         <AdminLayout title="Edit topic">
             {generation.busy && <GenerationStatus status={generation.status} progress={generation.progress} elapsedSeconds={generation.elapsedSeconds} label="Preparing topic content…" message={generation.message} />}
-            {generation.error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{generation.error} Retry from the relevant content section.</p>}
+            {generation.error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{generation.error} Update and save the topic from Overview to retry.</p>}
             <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
                 <Link href="/admin/topics" className="inline-flex items-center gap-1 font-semibold text-primary-dark hover:underline">
                     <CaretLeft size={14} aria-hidden="true" /> Back to topics
                 </Link>
                 <Badge tone={statusTone(topic.status)}>{topic.status}</Badge>
                 <Badge tone="gray">{quizQuestions.length} quiz questions</Badge>
+                {manual && <Badge tone="gray">Manual input</Badge>}
+                {manual && <Button variant="secondary" disabled={topicForm.processing || lessonForm.processing} onClick={() => router.patch(`/admin/topics/${topic.id}/status`, { status: topic.status === 'published' ? 'draft' : 'published' }, { preserveScroll: true })}>{topic.status === 'published' ? 'Unpublish topic' : 'Publish topic'}</Button>}
             </div>
+            {manual && <p className="mb-4 rounded-xl bg-primary-light p-4 text-sm text-primary-dark">Save your lesson, 10–20 quiz questions, 10–20 flashcards, and 10–20 matching pairs, then publish the topic. You can return to drafts at any time.</p>}
+            {manual && errors.status && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{errors.status}</p>}
 
             <div className="mb-6 rounded-2xl border border-line bg-white p-5 sm:p-6">
                 <p className="text-xs font-semibold uppercase tracking-wider text-primary-dark">Topic workspace</p>
@@ -239,6 +251,13 @@ export default function TopicEditor({
             {activeSection !== 'overview' && moduleSync.busy && <p role="status" className="mb-4 rounded-xl bg-primary-light p-4 text-sm text-primary-dark">Module sync in progress: {moduleSync.state?.progress ?? 0}%. Open Overview to check progress or pause.</p>}
             {activeSection !== 'overview' && moduleSync.error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{moduleSync.error} Open Overview to retry sync.</p>}
             <div className="space-y-6">
+                {research && <Card hidden={activeSection !== 'lesson' || !research.status}>
+                    <CardTitle>Math references</CardTitle>
+                    {research.sources.length > 0 ? <>
+                        <p className="mt-2 text-sm text-muted">These pages were retrieved to support the generated explanations and examples.</p>
+                        <ul className="mt-4 space-y-3">{research.sources.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary-dark underline [overflow-wrap:anywhere]">{source.title}</a></li>)}</ul>
+                    </> : <p className="mt-2 text-sm text-muted">{research.status === 'unavailable' ? 'No relevant web references were available during generation. This content was generated from the topic and description.' : 'This lesson uses its original curriculum source.'}</p>}
+                </Card>}
                 {document && <Card id="topic-overview" hidden={activeSection !== 'overview'}>
                     <CardTitle>Document lesson</CardTitle>
                     <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">{document.name}</p>
@@ -249,7 +268,7 @@ export default function TopicEditor({
                         <p role="status" className="text-sm text-muted">{moduleSync.state?.message ?? 'Read the module and automatically prepare its assessment, games, and related video.'}</p>
                         {moduleSync.state && <progress className="h-2 w-full accent-primary" aria-label="Module sync progress" value={moduleSync.state.progress} max={100} />}
                         <div className="flex flex-wrap items-center gap-3">
-                            <Button type="submit" loading={moduleSync.busy} disabled={upload.busy}>{moduleSync.error ? 'Retry sync' : moduleSync.state?.status === 'completed' ? 'Check sync status' : 'Sync module'}</Button>
+                            <Button type="submit" loading={moduleSync.busy} disabled={generation.busy}>{moduleSync.error ? 'Retry sync' : moduleSync.state?.status === 'completed' ? 'Check sync status' : 'Sync module'}</Button>
                             {moduleSync.busy && <Button type="button" variant="secondary" onClick={moduleSync.pause}>Pause sync</Button>}
                             {moduleSync.state && <span className="text-sm tabular-nums text-muted">{moduleSync.state.progress}% complete</span>}
                         </div>
@@ -281,27 +300,14 @@ export default function TopicEditor({
                             <Badge tone="gray">{topic.estimated_minutes} minute lesson</Badge>
                         </div>
                     </>}
-                    {(document_categories.length === 0 || document_categories[0].id === topic.id) && <details className="mt-5 border-t border-line pt-4"><summary className="cursor-pointer text-sm font-semibold text-primary-dark">Replace module document</summary><form className="mt-5 space-y-3" onSubmit={async (event) => {
-                        event.preventDefault();
-                        if (!documentForm.data.document || documentForm.processing || upload.busy) return;
-                        const id = await upload.upload(documentForm.data.document);
-                        if (!id) return;
-                        documentForm.transform(() => ({ upload_id: id }));
-                        documentForm.post(`/admin/topics/${topic.id}/document`, { preserveScroll: true, onSuccess: () => { documentForm.reset(); void moduleSync.start(); } });
-                    }}>
-                        <Input label="Replace lesson document" type="file" accept={document_formats.map((format) => `.${format}`).join(',')} onChange={(event) => documentForm.setData('document', event.target.files?.[0] ?? null)} error={upload.error ?? documentForm.errors.document} disabled={moduleSync.busy || generation.busy || upload.busy || documentForm.processing} />
-                        <p className="text-xs text-muted">Upload a new {document_formats.map((format) => format.toUpperCase()).join(', ')} document (up to 5 GB) from the first category. This replaces all its categories with drafts and students must complete the new lessons.</p>
-                        {upload.progress !== null && <p role="status" className="text-sm text-muted">Uploading: {upload.progress}%</p>}
-                        {upload.busy && <Button type="button" variant="secondary" onClick={upload.cancel}>Cancel upload</Button>}
-                        <Button type="submit" loading={documentForm.processing || upload.busy} disabled={!documentForm.data.document || moduleSync.busy || generation.busy}>Upload replacement</Button>
-                    </form></details>}
                 </Card>}
                 {!document && <><Card id="topic-overview" hidden={activeSection !== 'overview'}>
-                    <CardTitle>Topic details</CardTitle>
+                    <CardTitle>Math topic details</CardTitle>
+                    <p className="mt-2 text-sm text-muted">{manual ? 'Describe the math topic and learning goals. Add your content in Lesson, Practice, and Assessment, then publish when complete.' : 'Describe the math concepts, grade level, and skills to cover. Saving generates related lessons, minigames, and an assessment.'}</p>
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
-                            topicForm.transform((data) => ({ ...data, background: true }));
+                            topicForm.transform((data) => ({ ...data, status: manual ? topic.status : data.status, background: !manual }));
                             topicForm.put(`/admin/topics/${topic.id}`, { preserveScroll: true });
                         }}
                         className="mt-4 space-y-4"
@@ -326,7 +332,7 @@ export default function TopicEditor({
                             error={topicForm.errors.title}
                         />
                         <Textarea
-                            label="Short description"
+                            label="Description"
                             value={topicForm.data.short_description}
                             onChange={(event) => topicForm.setData('short_description', event.target.value)}
                             error={topicForm.errors.short_description}
@@ -354,7 +360,7 @@ export default function TopicEditor({
                                 onChange={(event) => topicForm.setData('order', Number(event.target.value))}
                                 error={topicForm.errors.order}
                             />
-                            <Select
+                            {!manual && <Select
                                 label="Status"
                                 value={topicForm.data.status}
                                 onChange={(event) => topicForm.setData('status', event.target.value)}
@@ -363,10 +369,11 @@ export default function TopicEditor({
                                 <option value="draft">Draft</option>
                                 <option value="published">Published</option>
                                 <option value="archived">Archived</option>
-                            </Select>
+                            </Select>}
+                            {manual && <div><p className="text-sm font-semibold text-ink">Status</p><Badge tone={statusTone(topic.status)}>{topic.status}</Badge></div>}
                         </div>
                         <Button type="submit" loading={topicForm.processing} disabled={generation.busy}>
-                            Save topic
+                            {manual ? 'Save topic details' : 'Save and generate math content'}
                         </Button>
                     </form>
                 </Card>
@@ -376,7 +383,7 @@ export default function TopicEditor({
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
-                            lessonForm.transform((data) => ({ ...data, background: true }));
+                            lessonForm.transform((data) => ({ ...data, background: !manual }));
                             lessonForm.put(`/admin/topics/${topic.id}/lesson`, { preserveScroll: true, onSuccess: syncVideo });
                         }}
                         className="mt-4 space-y-4"
@@ -394,7 +401,7 @@ export default function TopicEditor({
                             onChange={(event) => lessonForm.setData('introduction', event.target.value)}
                             error={lessonForm.errors.introduction}
                         />
-                        <Select
+                        {!manual && <Select
                             label="Status"
                             value={lessonForm.data.status}
                             onChange={(event) => lessonForm.setData('status', event.target.value)}
@@ -402,10 +409,12 @@ export default function TopicEditor({
                             <option value="draft">Draft</option>
                             <option value="published">Published</option>
                             <option value="archived">Archived</option>
-                        </Select>
+                        </Select>}
+                        {manual && <p className="text-sm text-muted">The lesson follows the topic’s published or draft status.</p>}
 
                         <fieldset>
                             <legend className="mb-2 text-sm font-semibold text-ink">Sections (concept, example, try it)</legend>
+                            {lessonForm.errors.sections && <p role="alert" className="mb-3 text-sm text-red-600">{lessonForm.errors.sections}</p>}
                             <div className="space-y-3">
                                 {lessonForm.data.sections.map((section, index) => (
                                     <div key={index} className="rounded-2xl border border-line p-3">
@@ -530,14 +539,14 @@ export default function TopicEditor({
                                 <span className="text-xs text-muted">Searches YouTube on the server and embeds it in-app.</span>
                             </div>
 
-                            <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-ink">
+                            {!manual && <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-ink">
                                 <input
                                     type="checkbox"
                                     checked={lessonForm.data.auto_video}
                                     onChange={(event) => lessonForm.setData('auto_video', event.target.checked)}
                                 />
                                 Auto-find a YouTube video when no URL is given
-                            </label>
+                            </label>}
                         </fieldset>
 
                         <Button type="submit" loading={lessonForm.processing} disabled={generation.busy}>
@@ -574,7 +583,7 @@ export default function TopicEditor({
                                 </p>
                             </div>
                         </div>
-                        {!document && <Button
+                        {!document && !manual && <Button
                             variant="secondary"
                             loading={generatingGame}
                             disabled={generation.busy || lessonForm.processing || topicForm.processing}
@@ -588,7 +597,7 @@ export default function TopicEditor({
                         <>
                             <div className="mt-3 flex flex-wrap gap-2">
                                 <Badge tone="green">{activity.rounds.length} rounds</Badge>
-                                <Badge tone="gray">{activity.generator === 'ai' ? 'AI generated' : 'Auto generated'}</Badge>
+                                <Badge tone="gray">{activity.generator === 'manual' ? 'Manually authored' : activity.generator === 'ai' ? 'AI generated' : 'Auto generated'}</Badge>
                             </div>
                             <ol start={(currentGamePage - 1) * 5 + 1} className="mt-5 space-y-3" aria-label="Practice rounds">
                                 {activity.rounds.slice((currentGamePage - 1) * 5, currentGamePage * 5).map((round, index) => (
@@ -603,9 +612,10 @@ export default function TopicEditor({
                         </>
                     ) : (
                         <p className="mt-4 rounded-2xl bg-canvas px-4 py-3 text-sm text-muted">
-                            {document ? 'Practice rounds will appear after module sync finishes.' : 'No game yet. Save your topic and lesson, then generate a practice game.'}
+                            {manual ? 'Add your flashcards and matching pairs below.' : document ? 'Practice rounds will appear after module sync finishes.' : 'No game yet. Save your topic and lesson, then generate a practice game.'}
                         </p>
                     )}
+                    {manual && <ManualGameEditor topicId={topic.id} title={activity?.title ?? `${topic.title} challenge`} games={activity?.mini_games} />}
                 </Card>
 
                 <Card id="topic-assessment" hidden={activeSection !== 'assessment'}>
@@ -616,11 +626,11 @@ export default function TopicEditor({
                         </div>
                         <Badge tone={statusTone(evaluation.status)}>{evaluation.status}</Badge>
                     </div>
-                    <p className="mt-3 text-sm leading-relaxed text-muted">{document ? 'Quiz questions are prepared automatically during module sync.' : 'Saving the topic or lesson automatically prepares this quiz.'} Review five questions at a time; answers and explanations stay collapsed until you open them.</p>
+                    <p className="mt-3 text-sm leading-relaxed text-muted">{manual ? 'Write your own math questions and explanations below.' : document ? 'Quiz questions are prepared automatically during module sync.' : 'Saving the topic or lesson automatically prepares this quiz.'} Review five questions at a time; answers and explanations stay collapsed until you open them.</p>
                     <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-canvas p-4 sm:grid-cols-3">
                         <div><dt className="text-xs text-muted">Questions</dt><dd className="mt-1 font-semibold text-ink">{evaluation.questions_count}</dd></div>
                         <div><dt className="text-xs text-muted">Passing score</dt><dd className="mt-1 font-semibold text-ink">{evaluation.passing_score}%</dd></div>
-                        <div><dt className="text-xs text-muted">Preparation</dt><dd className="mt-1 font-semibold text-primary-dark">Automatic</dd></div>
+                        <div><dt className="text-xs text-muted">Preparation</dt><dd className="mt-1 font-semibold text-primary-dark">{manual ? 'Manual' : 'Automatic'}</dd></div>
                     </dl>
                     <form className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:items-end" onSubmit={(event) => {
                         event.preventDefault();
@@ -633,6 +643,7 @@ export default function TopicEditor({
                         {assessmentForm.recentlySuccessful && <p role="status" className="text-sm font-semibold text-primary-dark">Passing score saved.</p>}
                     </form>
                     {!evaluation.is_current && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{document ? 'Sync the module from Overview to update this assessment.' : 'Save your topic or lesson to update this assessment.'}</p>}
+                    {manual && <ManualQuizEditor topicId={topic.id} status={topic.status} questions={quizQuestions} />}
                     <div className="mt-6">
                         <QuestionPreview key={evaluation.id} questions={quizQuestions.map((question) => ({ ...question, answer: question.choices.find((choice) => choice.is_correct)?.label ?? question.correct_answer }))} />
                     </div>

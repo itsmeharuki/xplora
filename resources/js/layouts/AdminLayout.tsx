@@ -2,7 +2,6 @@ import { usePage } from '@inertiajs/react';
 import {
     CalendarBlank,
     ChartBar,
-    ClipboardText,
     GearSix,
     Notebook,
     SquaresFour,
@@ -16,7 +15,6 @@ const links: NavItem[] = [
     { href: '/admin', label: 'Dashboard', icon: SquaresFour, exact: true },
     { href: '/admin/terms', label: 'Terms', icon: CalendarBlank },
     { href: '/admin/topics', label: 'Topics', icon: Notebook },
-    { href: '/admin/assessments', label: 'Assessments', icon: ClipboardText },
     { href: '/admin/students', label: 'Students', icon: ChartBar },
 ];
 

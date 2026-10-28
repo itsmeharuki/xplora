@@ -32,13 +32,16 @@ class GenerateTopicActivity
     public function handle(Topic $topic, bool $force = false, array $context = []): ?Activity
     {
         $existing = $topic->activities()->orderBy('order')->first();
+        if ($topic->isManuallyAuthored()) {
+            return $existing;
+        }
 
         // Never clobber a curated game unless the teacher asked to regenerate.
         if ($existing !== null && ! $force && $existing->rounds() !== []) {
             return $existing;
         }
 
-        $limit = min(60, max(24, (int) config('xplora.ai.rounds')));
+        $limit = self::roundLimit();
         $rounds = $this->generate($topic, $limit, $context);
 
         if ($rounds === []) {
@@ -82,6 +85,11 @@ class GenerateTopicActivity
 
             return $topic->activities()->create($payload);
         });
+    }
+
+    public static function roundLimit(): int
+    {
+        return max(10, min(20, (int) config('xplora.ai.rounds', 10)));
     }
 
     private string $generatorLabel = 'rule_based';

@@ -7,18 +7,38 @@ import ProgressBar from '@/components/ui/ProgressBar';
 import { postJson } from '@/lib/http';
 import { cn } from '@/lib/utils';
 import type { GameRound } from '@/types';
+import MemoryQuest from './MemoryQuest';
+import ArcadeSurvival from './ArcadeSurvival';
 
-interface GameResult {
+export interface GameResult {
     score: number; total: number; percentage: number; completed: boolean;
     correct: Record<string, boolean> | boolean[];
 }
 interface Activity {
     title: string; instructions: string | null; rounds: GameRound[]; passing_percentage: number;
     flashcards?: { card_id: number; term: string; definition: string; hint: string }[];
+    boards?: { round_indexes: number[]; tiles: string[] }[];
+    revision?: string;
+}
+
+export interface ActivityGameProps {
+    activity: Activity; submitUrl: string; checkUrl?: string; initialBestScore?: number; initiallyCompleted?: boolean;
+    onResult?: (topicCompleted: boolean, activityCompleted: boolean) => void;
+}
+
+export default function ActivityGame(props: ActivityGameProps) {
+    const [mode, setMode] = useState<'arcade' | 'memory'>('arcade');
+    if (props.activity.boards?.length && props.checkUrl && props.activity.revision) {
+        return mode === 'arcade'
+            ? <ArcadeSurvival {...props} onMemoryTrail={() => setMode('memory')} />
+            : <div className="space-y-3"><Button variant="secondary" onClick={() => setMode('arcade')}>Back to arcade</Button><MemoryQuest {...props} /></div>;
+    }
+
+    return <LegacyActivityGame {...props} />;
 }
 
 /** A touch and keyboard accessible matching board. Only the server awards a score. */
-export default function ActivityGame({ activity, submitUrl, initialBestScore = 0, initiallyCompleted = false, onResult }: {
+function LegacyActivityGame({ activity, submitUrl, initialBestScore = 0, initiallyCompleted = false, onResult }: {
     activity: Activity; submitUrl: string; initialBestScore?: number; initiallyCompleted?: boolean;
     onResult?: (topicCompleted: boolean, activityCompleted: boolean) => void;
 }) {

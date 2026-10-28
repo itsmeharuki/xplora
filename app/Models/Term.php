@@ -17,12 +17,24 @@ class Term extends Model
     /** @return array{completed: int, total: int, ready: bool} */
     public function sectionCompletion(User $student): array
     {
+        return $this->completionFor($student->section, $student->grade_level);
+    }
+
+    /** @return array{completed: int, total: int, ready: bool} */
+    public function sectionExamCompletion(Section $section): array
+    {
+        return $this->completionFor($section->name, $section->grade_level);
+    }
+
+    /** @return array{completed: int, total: int, ready: bool} */
+    private function completionFor(?string $section, ?string $gradeLevel): array
+    {
         $topicIds = $this->publishedTopics()->pluck('id');
         $students = User::where('role', Role::Student->value)
             ->where('approval_status', ApprovalStatus::Approved->value)
-            ->where('section', $student->section)
-            ->where('grade_level', $student->grade_level);
-        $total = $student->section === null ? 0 : (clone $students)->count();
+            ->where('section', $section)
+            ->where('grade_level', $gradeLevel);
+        $total = $section === null ? 0 : (clone $students)->count();
         $completed = $topicIds->isEmpty() ? 0 : (clone $students)
             ->whereHas('topicProgress', fn ($query) => $query->whereIn('topic_id', $topicIds)
                 ->whereNotNull('completed_at'), '=', $topicIds->count())->count();

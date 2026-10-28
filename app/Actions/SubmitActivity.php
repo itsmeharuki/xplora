@@ -70,7 +70,7 @@ class SubmitActivity
      *
      * @param  array<string, mixed>  $round
      */
-    private function isCorrect(array $round, mixed $submitted): bool
+    public function isCorrect(array $round, mixed $submitted): bool
     {
         if ($submitted === null || $submitted === '' || ! is_scalar($submitted)) {
             return false;

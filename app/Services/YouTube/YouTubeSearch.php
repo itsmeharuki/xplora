@@ -48,7 +48,8 @@ class YouTubeSearch
                 'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
                 'Accept-Language' => 'en-US,en;q=0.9',
             ])
-                ->timeout((int) config('xplora.youtube.request_timeout'))
+                ->connectTimeout(3)
+                ->timeout(max(1, min(8, (int) config('xplora.youtube.request_timeout'))))
                 ->get('https://www.youtube.com/results', [
                     'search_query' => $query,
                     'hl' => 'en',

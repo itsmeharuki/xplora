@@ -36,6 +36,12 @@ class EvaluationController extends Controller
             $evaluation->update($validated);
         }
 
+        if ($topic->isManuallyAuthored()) {
+            $evaluation->update(['generator' => 'manual', 'status' => $topic->status]);
+            $audit->handle($request->user(), 'evaluation.updated', 'topic', $topic->id, $validated);
+
+            return back()->with('success', 'Manual assessment settings saved.');
+        }
         if (! $request->boolean('regenerate') && $evaluation->questions()->exists()) {
             $audit->handle($request->user(), 'evaluation.updated', 'topic', $topic->id, $validated);
 
@@ -43,7 +49,7 @@ class EvaluationController extends Controller
         }
 
         if ($request->boolean('background')) {
-            $id = app(StartContentGeneration::class)->handle($request->user(), 'evaluation', $topic->id, ['force' => $request->boolean('regenerate'), 'prepare_exam' => true]);
+            $id = app(StartContentGeneration::class)->handle($request->user(), 'evaluation', $topic->id, ['force' => $request->boolean('regenerate')]);
             $audit->handle($request->user(), 'evaluation.updated', 'topic', $topic->id, ['title' => $evaluation->title]);
 
             return back()->with('success', 'Quiz settings saved. Questions are being prepared.')->with('generation_id', $id);

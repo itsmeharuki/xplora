@@ -21,6 +21,9 @@ class GenerateTopicEvaluation
     /** @param list<array<string, mixed>>|null $preparedQuestions */
     public function handle(Topic $topic, bool $force = false, ?array $preparedQuestions = null, bool $replaceQuestions = false): ?Evaluation
     {
+        if ($topic->isManuallyAuthored()) {
+            return $topic->evaluations()->orderBy('id')->first();
+        }
         if ($topic->status === ContentStatus::Archived) {
             return null;
         }
@@ -78,7 +81,7 @@ class GenerateTopicEvaluation
 
     public static function questionLimit(): int
     {
-        return max(1, min(100, (int) config('xplora.evaluation.questions_per_topic')));
+        return max(1, min(20, (int) config('xplora.evaluation.questions_per_topic', 20)));
     }
 
     public static function requiredQuestionCount(Topic $topic): int

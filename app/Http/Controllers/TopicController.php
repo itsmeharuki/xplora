@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\CalculateTermGrade;
 use App\Actions\GenerateTermAssessment;
+use App\Actions\GenerateTopicEvaluation;
 use App\Actions\RecordTopicProgress;
 use App\Models\Term;
 use App\Models\Topic;
@@ -146,6 +147,7 @@ class TopicController extends Controller
             ],
             'lesson' => $lesson ? [
                 'id' => $lesson->id,
+                'references' => $activity?->configuration['web_sources'] ?? [],
                 'title' => $lesson->title,
                 'introduction' => $lesson->introduction,
                 'sections' => $lesson->sections->map(fn ($section) => [
@@ -166,6 +168,7 @@ class TopicController extends Controller
             ] : null,
             'evaluation' => $evaluation ? [
                 'id' => $evaluation->id,
+                'current' => $evaluation->source_hash === null || $evaluation->source_hash === GenerateTopicEvaluation::sourceHash($topic),
                 'title' => $evaluation->title,
                 'instructions' => $evaluation->instructions,
                 'passing_score' => $evaluation->passing_score,
@@ -177,6 +180,9 @@ class TopicController extends Controller
                 'title' => $activity->title,
                 'instructions' => $activity->instructions,
                 'flashcards' => $activity->configuration['mini_games']['flashcards'] ?? [],
+                'boards' => $activity->memoryBoards(),
+                'revision' => $activity->playRevision(),
+                'check_url' => route('activities.check', [$term, $topic]),
                 'rounds' => collect($activity->rounds())->map(fn ($round, $index) => [
                     'index' => $index,
                     'type' => $round['type'] ?? 'arithmetic',

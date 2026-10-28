@@ -21,7 +21,7 @@ const navItems: NavItem[] = [
  * navigation instead: administrators and teachers have no learning sidebar,
  * and About/Contact are public pages that do not belong in a staff chrome.
  */
-export default function StudentLayout({ children }: { children: ReactNode }) {
+export default function StudentLayout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
     const user = usePage<SharedProps>().props.auth.user;
 
     if (user && !user.can_take_quizzes) {
@@ -32,5 +32,5 @@ export default function StudentLayout({ children }: { children: ReactNode }) {
         );
     }
 
-    return <AppShell nav={navItems}>{children}</AppShell>;
+    return <AppShell nav={navItems} wide={wide}>{children}</AppShell>;
 }

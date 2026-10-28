@@ -55,10 +55,8 @@ if [[ ! -f "$shared_path/.env" ]]; then
 fi
 
 chmod 600 "$shared_path/.env"
-# Shared hosting has no persistent queue worker; process jobs after each response.
-if grep -q '^QUEUE_CONNECTION=' "$shared_path/.env"; then
-    sed -i 's/^QUEUE_CONNECTION=.*/QUEUE_CONNECTION=deferred/' "$shared_path/.env"
-else
+# Preserve an existing background-worker configuration across releases.
+if ! grep -q '^QUEUE_CONNECTION=' "$shared_path/.env"; then
     printf '\nQUEUE_CONNECTION=deferred\n' >> "$shared_path/.env"
 fi
 "$php_bin" -r 'if (PHP_VERSION_ID < 80401 || ! extension_loaded("pdo_mysql")) { fwrite(STDERR, "Select PHP 8.4.1+ with pdo_mysql in Hostinger, including the SSH PHP binary.\n"); exit(1); }'
@@ -150,5 +148,8 @@ mv -f "$public_path/.htaccess-$release_id" "$public_path/.htaccess"
 # Keep the active code in place until every deployment command succeeds.
 ln -s "$release_path" "$app_path/current-$release_id"
 mv -Tf "$app_path/current-$release_id" "$app_path/current"
+
+# Existing workers must load the newly activated code for subsequent jobs.
+"$php_bin" artisan queue:restart --no-interaction
 
 echo "Hostinger deployment complete: $release_id"

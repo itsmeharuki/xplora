@@ -211,6 +211,7 @@ class DynamicContentTest extends TestCase
 
     public function test_publishing_a_topic_also_publishes_its_video(): void
     {
+        config(['xplora.ai.pipeline' => false]);
         Http::fake(['www.youtube.com/*' => Http::response($this->youtubeHtml(), 200)]);
 
         $term = $this->makeTerm();
@@ -346,13 +347,13 @@ class DynamicContentTest extends TestCase
         $activity = $topic->activities()->first();
         $this->assertSame('Linear equations challenge', $activity->title);
         $this->assertSame('ai', $activity->configuration['generator']);
-        $this->assertCount(24, $activity->rounds());
+        $this->assertCount(10, $activity->rounds());
         $this->assertSame(0, $topic->questions()->count());
         $this->assertNull($topic->lesson()->first());
         $this->assertSame($topic->title, $topic->fresh()->title);
         Http::assertSent(fn ($request): bool => str_contains($request['messages'][1]['content'], 'Topic: Linear equations')
             && str_contains($request['messages'][1]['content'], 'Use equations to budget a school trip.')
-            && $request['max_tokens'] >= 6000);
+            && $request['max_tokens'] >= 2500);
 
         $firstDigest = Http::recorded()->first()[0]['messages'][1]['content'];
         $this->post("/admin/topics/{$topic->id}/activity/generate", ['title' => 'Linear equations'])

@@ -32,9 +32,20 @@ const editor = () => ({ component: 'Admin/TopicEditor', url: '/admin/topics/1/ed
     document_formats: ['pdf', 'docx', 'txt'], document_max_bytes: 5368709120,
     document_categories: manual ? [] : Array.from({ length: 17 }, (_, index) => ({ id: index + 1, title: `Category ${index + 1}: Algebra concepts`, status: 'published' })),
 } });
-const exams = { component: 'Admin/Assessments', url: '/admin/assessments', version: 'editor-fixture', props: {
-    ...shared, filters: {}, terms: [{ id: 1, name: 'Term 1', assessments: [{ id: 1, title: 'Algebra final exam', passing_score: 60, status: 'published', questions_count: 53,
-        questions: questions.map((question) => ({ ...question, answer: 'Correct option' })) }] }],
+const exams = { component: 'Teacher/Dashboard', url: '/teacher', version: 'editor-fixture', props: {
+    ...shared, auth: { user: { ...shared.auth.user, role: 'teacher', role_label: 'Teacher', can_manage_content: false } },
+    filters: {}, sections: [], students: [], pending: [], section_options: [],
+    pagination: { current_page: 1, last_page: 1, total: 0 },
+    pending_pagination: { current_page: 1, last_page: 1, total: 0 },
+    sections_pagination: { current_page: 1, last_page: 1, total: 0 },
+    summary: { sections: 1, students: 20, to_check: 0, class_average: null },
+    final_exams: [
+        { section_id: 1, section: 'Grade 10 Orchid', term_id: 1, term: 'Term 1', topics_count: 2,
+            generate_url: '/teacher/sections/1/terms/1/final-exam', completion: { completed: 0, total: 20, ready: false }, exam: null },
+        { section_id: 1, section: 'Grade 10 Orchid', term_id: 2, term: 'Term 2', topics_count: 2,
+            generate_url: '/teacher/sections/1/terms/2/final-exam', completion: { completed: 20, total: 20, ready: true },
+            exam: { id: 1, title: 'Algebra final exam', questions_count: 53, passing_score: 60, current: true } },
+    ],
 } };
 
 const browser = await puppeteer.launch({ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true });
@@ -50,9 +61,9 @@ try {
         const url = new URL(request.url());
         if (url.pathname.startsWith('/build/')) {
             await request.respond({ status: 200, contentType: url.pathname.endsWith('.js') ? 'text/javascript' : url.pathname.endsWith('.css') ? 'text/css' : 'font/woff2', body: readFileSync(`public${url.pathname}`) });
-        } else if (url.pathname === '/admin/topics/1/edit' || url.pathname === '/admin/assessments') {
+        } else if (url.pathname === '/admin/topics/1/edit' || url.pathname === '/teacher') {
             if (url.pathname === '/admin/topics/1/edit') editorRequests++;
-            const fixture = url.pathname === '/admin/assessments' ? exams : editor();
+            const fixture = url.pathname === '/teacher' ? exams : editor();
             const data = JSON.stringify(fixture).replace(/</g, '\\u003c');
             await request.respond({ status: 200, contentType: 'text/html', body: `<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/build/${entry.css[0]}"></head><body><script data-page="app" type="application/json">${data}</script><div id="app"></div><script type="module" src="/build/${entry.file}"></script></body></html>` });
         } else {
@@ -147,14 +158,12 @@ try {
         assert.equal(await page.$eval('#topic-assessment nav button:last-child', (button) => button.disabled), true);
         assert.equal(await page.$$eval('#topic-assessment button', (buttons) => buttons.some((button) => /generate/i.test(button.innerText))), false);
         await overflowCheck();
-        await page.goto('http://xplora.test/admin/assessments');
-        await page.waitForSelector('main details summary');
-        await page.locator('main details summary').click();
-        await page.waitForSelector('main details[open]');
-        await checkReadMore('main', 'question 1');
-        assert.equal(await page.$$eval('[aria-label="Assessment questions"] > li', (items) => items.length), 5);
-        await page.locator('main nav[aria-label="Pagination"] button:last-child').click();
-        assert.match(await page.$eval('[aria-label="Assessment questions"]', (node) => node.innerText), /Question 6:/);
+        await page.goto('http://xplora.test/teacher');
+        await page.waitForSelector('#final-exams-section');
+        assert.equal(await page.$eval('#final-exams-section li:first-child button', (button) => button.disabled), false, 'Teachers can generate before section completion.');
+        assert.equal(await page.$eval('#final-exams-section li:last-child button', (button) => button.disabled), true, 'A current exam must not be generated again.');
+        assert.match(await page.$eval('#final-exams-section', (node) => node.innerText), /53 questions/);
+        assert.equal(await page.$eval('#final-score-1-2', (input) => input.value), '60');
         await overflowCheck();
     }
     empty = true;

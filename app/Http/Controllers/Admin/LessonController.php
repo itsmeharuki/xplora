@@ -38,11 +38,24 @@ class LessonController extends Controller
             throw ValidationException::withMessages(['title' => 'This lesson comes from an uploaded document. Upload a replacement document to change it.']);
         }
         $validated = $request->validated();
+        if ($topic->isManuallyAuthored()) {
+            if ($topic->isPublished() && ($validated['sections'] ?? []) === []) {
+                throw ValidationException::withMessages(['sections' => 'A published manual topic must keep at least one lesson section.']);
+            }
+            $validated['status'] = $topic->status->value;
+        }
 
         // No manual URL, and auto-fetch not switched off → search YouTube later.
-        $autoVideo = empty($validated['video_url']) && $request->boolean('auto_video', true);
+        $autoVideo = empty($validated['video_url']) && $request->boolean('auto_video', ! $topic->isManuallyAuthored());
 
         $lesson = DB::transaction(function () use ($topic, $validated, $autoVideo) {
+            if ($topic->isManuallyAuthored()) {
+                $current = Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
+                if ($current->isPublished() && ($validated['sections'] ?? []) === []) {
+                    throw ValidationException::withMessages(['sections' => 'A published manual topic must keep at least one lesson section.']);
+                }
+                $validated['status'] = $current->status->value;
+            }
             // A topic owns exactly one lesson — never create a second row
             // just because the teacher renamed it.
             $lesson = $topic->lesson()->first() ?? $topic->lesson()->create([
@@ -98,8 +111,13 @@ class LessonController extends Controller
             return $lesson;
         });
 
+        if ($topic->isManuallyAuthored()) {
+            $audit->handle($request->user(), 'lesson.updated', 'topic', $topic->id, ['title' => $topic->title]);
+
+            return back()->with('success', 'Manual lesson saved.');
+        }
         if ($request->boolean('background')) {
-            $id = app(StartContentGeneration::class)->handle($request->user(), 'lesson', $topic->id, ['auto_video' => $autoVideo, 'prepare_exam' => true]);
+            $id = app(StartContentGeneration::class)->handle($request->user(), 'lesson', $topic->id, ['auto_video' => $autoVideo]);
             $audit->handle($request->user(), 'lesson.updated', 'topic', $topic->id, ['title' => $topic->title]);
 
             return back()->with('success', 'Lesson saved. Content is being prepared in the background.')->with('generation_id', $id);

@@ -38,10 +38,12 @@ function navLinkClass(active: boolean): string {
 export default function AppShell({
     nav,
     badge,
+    wide = false,
     children,
 }: {
     nav: NavItem[];
     badge?: string;
+    wide?: boolean;
     children: ReactNode;
 }) {
     const page = usePage<SharedProps>();
@@ -240,8 +242,9 @@ export default function AppShell({
 
             <div
                 className={cn(
-                    'relative z-10 mx-auto w-full max-w-5xl px-4 pb-28 pt-7 sm:px-6 lg:pb-16 lg:pt-10',
-                    !useBottomBar && 'lg:max-w-6xl',
+                    'relative z-10 mx-auto w-full px-4 pb-28 pt-7 sm:px-6 lg:pb-16 lg:pt-10',
+                    wide ? 'max-w-none lg:px-4' : 'max-w-5xl',
+                    !wide && !useBottomBar && 'lg:max-w-6xl',
                 )}
             >
                 <div className="mb-5">

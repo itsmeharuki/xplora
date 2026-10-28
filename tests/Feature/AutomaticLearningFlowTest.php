@@ -49,10 +49,11 @@ class AutomaticLearningFlowTest extends TestCase
         $base = "/learn/{$term->slug}/{$topic->slug}";
 
         $this->actingAs($student)->post($base.'/activity/generate')->assertRedirect()->assertSessionHas('success');
-        $this->assertCount(24, $topic->publishedActivity()->rounds());
+        $this->assertCount(10, $topic->publishedActivity()->rounds());
+        $this->prepareQuizFor($student, $topic);
         $this->post($base.'/evaluation/generate')->assertRedirect($base.'/evaluation');
         $this->get($base.'/evaluation')->assertOk()->assertInertia(fn (Assert $page) => $page->has('questions', 2)->missing('questions.0.correct_answer'));
-        $this->get($base)->assertOk()->assertInertia(fn (Assert $page) => $page->has('activity.rounds', 24)->missing('activity.rounds.0.answer'));
+        $this->get($base)->assertOk()->assertInertia(fn (Assert $page) => $page->has('activity.rounds', 10)->missing('activity.rounds.0.answer'));
         $this->post($base.'/activity/generate')->assertRedirect();
         $this->assertDatabaseCount('activities', 1);
         Http::assertSentCount(2);

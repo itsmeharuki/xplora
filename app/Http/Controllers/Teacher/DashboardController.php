@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Actions\CalculateTermGrade;
+use App\Actions\GenerateTermAssessment;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\AssessmentAttempt;
@@ -140,6 +141,30 @@ class DashboardController extends Controller
         })->values();
 
         $pendingRows = $this->pendingChecks($allIds);
+        $examTerms = $publishedTerms->load(['assessments' => fn ($query) => $query->where('status', 'published')->withCount('questions')->orderBy('id')]);
+        $examHashes = [];
+        $finalExams = $sectionPage->getCollection()->flatMap(function ($section) use ($examTerms, &$examHashes): Collection {
+            return $examTerms->map(function (Term $term) use ($section, &$examHashes): array {
+                $exam = $term->publishedAssessment();
+                $examHashes[$term->id] ??= GenerateTermAssessment::sourceHash($term);
+
+                return [
+                    'section_id' => $section->id,
+                    'section' => $section->grade_level.' · '.$section->name,
+                    'term_id' => $term->id,
+                    'term' => $term->name,
+                    'topics_count' => $term->publishedTopics()->count(),
+                    'completion' => $term->sectionExamCompletion($section),
+                    'generate_url' => route('teacher.final-exams.store', [$section, $term], absolute: false),
+                    'exam' => $exam === null ? null : [
+                        'id' => $exam->id, 'title' => $exam->title,
+                        'questions_count' => $exam->questions_count,
+                        'passing_score' => $exam->passing_score,
+                        'current' => $exam->source_hash === $examHashes[$term->id] && $exam->questions_count > 0,
+                    ],
+                ];
+            });
+        })->values();
         $sectionPending = $selectedSection
             ? $pendingRows->where('section', $selectedSection->name)->values()
             : $pendingRows;
@@ -170,6 +195,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Teacher/Dashboard', [
             'sections' => $sectionRows,
+            'final_exams' => $finalExams,
             'students' => $rows,
             'pending' => $pending->items(),
             'filters' => ['search' => $search, 'pending_search' => $pendingSearch, 'section' => $selectedSection?->id],

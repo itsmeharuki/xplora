@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\BuildsCurriculum;
 use Tests\TestCase;
@@ -22,10 +23,53 @@ class BackgroundGenerationTest extends TestCase
     use BuildsCurriculum;
     use RefreshDatabase;
 
+    public function test_new_topic_provider_failure_is_retryable_without_minutes_of_automatic_releases(): void
+    {
+        config(['xplora.ai.pipeline' => true, 'queue.default' => 'database', 'xplora.ai.enabled' => true,
+            'xplora.ai.api_key' => 'test-key', 'xplora.ai.nvidia.api_key' => null,
+            'xplora.ai.base_url' => 'https://ai.example.test/v1', 'xplora.ai.max_attempts' => 1]);
+        Http::preventStrayRequests();
+        Http::fake(['ai.example.test/*' => Http::failedConnection()]);
+        $admin = User::factory()->contentAdmin()->create();
+        $topic = $this->makeTopic($this->makeTerm(), ['status' => 'draft']);
+        $queueJob = \Mockery::mock(Job::class);
+        $queueJob->shouldNotReceive('release');
+        $job = new GenerateLearningContent('topic-provider-timeout', $admin->id, 'topic', $topic->id, ['auto_publish' => true]);
+        $job->setJob($queueJob);
+
+        app()->call([$job, 'handle']);
+
+        $this->actingAs($admin)->getJson('/generation/topic-provider-timeout')->assertOk()->assertJsonPath('status', 'failed');
+        $this->assertSame(ContentStatus::Draft, $topic->fresh()->status);
+        $this->assertDatabaseCount('questions', 0);
+        Http::assertSentCount(1);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
         config()->set('xplora.ai.pipeline', false);
+    }
+
+    public function test_stale_generation_becomes_retryable_instead_of_remaining_running(): void
+    {
+        $admin = User::factory()->contentAdmin()->create();
+        Cache::put('generation:stale-run', ['user_id' => $admin->id, 'status' => 'running', 'message' => 'Checking questions',
+            'progress' => 65, 'created_at' => now()->subMinutes(20)->toIso8601String(), 'updated_at' => now()->subMinutes(12)->toIso8601String()]);
+
+        $this->actingAs($admin)->getJson('/generation/stale-run')->assertOk()->assertJsonPath('status', 'failed')
+            ->assertJsonPath('progress', 65);
+        $this->assertSame('failed', Cache::get('generation:stale-run')['status']);
+    }
+
+    public function test_existing_generation_link_follows_its_recovery_and_respects_ownership(): void
+    {
+        $admin = User::factory()->contentAdmin()->create();
+        Cache::put('generation:old-run', ['user_id' => $admin->id, 'status' => 'failed', 'replacement_id' => 'recovered-run']);
+        Cache::put('generation:recovered-run', ['user_id' => $admin->id, 'status' => 'running', 'message' => 'Questions checked: 15 of 50',
+            'progress' => 72, 'created_at' => now()->toIso8601String(), 'updated_at' => now()->toIso8601String()]);
+        $this->actingAs($admin)->getJson('/generation/old-run')->assertOk()->assertJsonPath('status', 'running')->assertJsonPath('progress', 72);
+        $this->actingAs(User::factory()->contentAdmin()->create())->getJson('/generation/old-run')->assertNotFound();
     }
 
     public function test_module_generation_retries_temporary_provider_failure_without_publishing_incomplete_content(): void
@@ -220,15 +264,15 @@ class BackgroundGenerationTest extends TestCase
         Bus::assertNothingDispatched();
     }
 
-    public function test_content_admin_can_prepare_a_preview_without_unlocking_student_access(): void
+    public function test_content_admin_cannot_generate_a_term_final_exam(): void
     {
         Bus::fake([GenerateLearningContent::class]);
         $term = $this->makeTerm();
         $this->makeTopic($term);
 
-        $this->actingAs(User::factory()->contentAdmin()->create())->postJson("/generation/terms/{$term->id}/exam")->assertAccepted();
+        $this->actingAs(User::factory()->contentAdmin()->create())->postJson("/generation/terms/{$term->id}/exam")->assertForbidden();
 
-        Bus::assertDispatched(GenerateLearningContent::class, fn ($job): bool => $job->kind === 'exam' && $job->context['preview'] === true);
+        Bus::assertNothingDispatched();
         $this->assertDatabaseCount('assessments', 0);
     }
 

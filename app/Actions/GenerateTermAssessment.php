@@ -7,6 +7,7 @@ use App\Models\Assessment;
 use App\Models\Term;
 use App\Models\Topic;
 use App\Services\Ai\TopicQuestionGenerator;
+use App\Services\Ai\VerifiedCurriculumExamQuestions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -19,6 +20,9 @@ class GenerateTermAssessment
      */
     public function handle(Term $term, ?Assessment $assessment = null, array $attributes = [], bool $force = false): ?Assessment
     {
+        if ($assessment !== null && $assessment->term_id !== $term->id) {
+            return null;
+        }
         $assessment ??= $term->assessments()->where('status', '!=', ContentStatus::Archived->value)->orderBy('id')->first();
         $hash = self::sourceHash($term);
         if (! $force && $assessment?->source_hash === $hash) {
@@ -32,11 +36,16 @@ class GenerateTermAssessment
         }
 
         $prepared = [];
+        $verifiedCurriculum = true;
         $limit = self::questionLimit();
         $deadline = microtime(true) + 480;
         foreach ($topics as $topic) {
             $key = 'assessment:prepared:'.$term->id.':'.$hash.':'.$topic->id;
-            $generated = $force ? null : Cache::get($key);
+            $generated = app(VerifiedCurriculumExamQuestions::class)->generate($topic, $limit);
+            if ($generated === []) {
+                $verifiedCurriculum = false;
+                $generated = $force ? null : Cache::get($key);
+            }
             if (! is_array($generated) || $generated === []) {
                 $generated = $this->questions->generate($topic, $limit, finalExam: true, deadline: $deadline);
                 if ($generated !== []) {
@@ -54,7 +63,7 @@ class GenerateTermAssessment
             return null;
         }
 
-        return DB::transaction(function () use ($term, $assessment, $attributes, $hash, $prepared, $force) {
+        return DB::transaction(function () use ($term, $assessment, $attributes, $hash, $prepared, $force, $verifiedCurriculum) {
             Term::whereKey($term->id)->lockForUpdate()->firstOrFail();
             if (self::sourceHash($term) !== $hash) {
                 return null;
@@ -85,8 +94,8 @@ class GenerateTermAssessment
             $assessment->questions()->sync($links);
             $assessment->fill(['status' => ContentStatus::Published, ...$attributes]);
             $assessment->source_hash = $hash;
-            $assessment->generator = $term->publishedTopics()->whereNull('document')->exists() || config('xplora.documents.use_ai')
-                || $term->publishedTopics()->where('document->pipeline_version', 'v1')->exists() ? 'ai' : 'source';
+            $assessment->generator = $verifiedCurriculum ? 'verified_curriculum' : ($term->publishedTopics()->whereNull('document')->exists() || config('xplora.documents.use_ai')
+                || $term->publishedTopics()->where('document->pipeline_version', 'v1')->exists() ? 'ai' : 'source');
             $assessment->save();
 
             return $assessment;
@@ -105,7 +114,7 @@ class GenerateTermAssessment
             ] : null,
         ])->all();
 
-        return hash('sha256', json_encode([$content, self::questionLimit(), (bool) config('xplora.documents.use_ai'), 'final-exam-v3-solving'], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$content, self::questionLimit(), (bool) config('xplora.documents.use_ai'), 'final-exam-v3-solving', VerifiedCurriculumExamQuestions::VERSION], JSON_THROW_ON_ERROR));
     }
 
     public static function questionLimit(): int

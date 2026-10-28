@@ -69,4 +69,27 @@ class Activity extends Model
         return (int) ($this->configuration['passing_percentage']
             ?? config('xplora.activity.passing_percentage'));
     }
+
+    public function playRevision(): string
+    {
+        return hash('sha256', json_encode($this->rounds(), JSON_THROW_ON_ERROR));
+    }
+
+    /** @return list<array{round_indexes: list<int>, tiles: list<string>}> */
+    public function memoryBoards(): array
+    {
+        return collect($this->rounds())->chunk(3)->map(fn ($rounds): array => [
+            'round_indexes' => array_keys($rounds->all()),
+            'tiles' => $rounds->map(function (array $round): string {
+                $answer = (string) ($round['answer'] ?? '');
+                foreach ($round['options'] as $option) {
+                    if (mb_strtolower(trim((string) $option)) === mb_strtolower(trim($answer))) {
+                        return (string) $option;
+                    }
+                }
+
+                return $answer;
+            })->shuffle()->values()->all(),
+        ])->values()->all();
+    }
 }

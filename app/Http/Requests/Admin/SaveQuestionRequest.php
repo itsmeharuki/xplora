@@ -6,6 +6,7 @@ use App\Enums\ContentStatus;
 use App\Enums\QuestionType;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class SaveQuestionRequest extends FormRequest
 {
@@ -21,7 +22,7 @@ class SaveQuestionRequest extends FormRequest
     {
         $types = implode(',', array_column(QuestionType::cases(), 'value'));
 
-        return [
+        $rules = [
             'type' => ['required', 'in:'.$types],
             'prompt' => ['required', 'string', 'max:1000'],
             'explanation' => ['nullable', 'string', 'max:1000'],
@@ -34,6 +35,23 @@ class SaveQuestionRequest extends FormRequest
             'choices.*.is_correct' => ['sometimes', 'boolean'],
             'in_evaluation' => ['sometimes', 'boolean'],
         ];
+        $topic = $this->route('topic') ?? $this->route('question')?->topic;
+        if ($topic?->isManuallyAuthored()) {
+            $rules['type'] = ['required', 'in:multiple_choice,numeric,true_false'];
+            $rules['explanation'] = ['required', 'string', 'max:1000'];
+            $rules['in_evaluation'] = ['required', 'accepted'];
+            $rules['prompt'][] = Rule::unique('questions', 'prompt')->where('topic_id', $topic->id)->ignore($this->route('question')?->id);
+            if ($this->input('type') === 'multiple_choice') {
+                $rules['choices'] = ['required', 'array', 'list', 'size:4'];
+                $rules['choices.*.label'][] = 'distinct:ignore_case';
+            } else {
+                $rules['choices'] = ['prohibited'];
+                $rules['correct_answer'] = $this->input('type') === 'numeric'
+                    ? ['required', 'string', 'numeric'] : ['required', 'in:true,false'];
+            }
+        }
+
+        return $rules;
     }
 
     /**
@@ -52,13 +70,7 @@ class SaveQuestionRequest extends FormRequest
      */
     public function hasCorrectChoice(): bool
     {
-        foreach ($this->input('choices', []) as $choice) {
-            if (! empty($choice['is_correct'])) {
-                return true;
-            }
-        }
-
-        return false;
+        return count(array_filter($this->input('choices', []), fn (array $choice): bool => ! empty($choice['is_correct']))) === 1;
     }
 
     public function correctChoiceIndex(): int

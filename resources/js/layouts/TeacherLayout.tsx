@@ -9,8 +9,8 @@ const nav: NavItem[] = [
 
 /**
  * Teachers review the classes assigned to them. They deliberately get a much
- * smaller navigation than administrators: no terms, topics or assessments,
- * because authoring content stays with the administration team.
+ * smaller navigation than administrators. Final exams are prepared from the
+ * dashboard whenever a teacher chooses to prepare them.
  */
 export default function TeacherLayout({ children }: { children: ReactNode }) {
     return (

@@ -69,6 +69,7 @@ class AuthorizationTest extends TestCase
         $student = $this->makeStudent();
         $this->actingAs($this->unlockTermsFor($student));
 
+        $this->prepareQuizFor($student, $topic);
         $response = $this->get("/learn/{$term->slug}/{$topic->slug}/evaluation");
 
         $response->assertOk();

@@ -8,8 +8,9 @@ use App\Actions\GenerateTopicActivity;
 use App\Actions\GenerateTopicEvaluation;
 use App\Actions\GenerateTopicModule;
 use App\Actions\PublishDocumentCategories;
-use App\Actions\StartContentGeneration;
+use App\Enums\ContentStatus;
 use App\Models\Evaluation;
+use App\Models\Section;
 use App\Models\Term;
 use App\Models\Topic;
 use App\Models\User;
@@ -19,6 +20,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
 
@@ -65,8 +67,14 @@ class GenerateLearningContent implements ShouldQueue
         if ($this->kind === 'exam') {
             $term = Term::findOrFail($this->resourceId);
             Gate::forUser($user)->authorize('view', $term);
-            if ($this->context['preview'] ?? false) {
-                Gate::forUser($user)->authorize('manage-content');
+            if (isset($this->context['teacher_section_id'])) {
+                $section = Section::findOrFail($this->context['teacher_section_id']);
+                Gate::forUser($user)->authorize('manageFinalExam', [$term, $section]);
+                if (! $term->sectionExamCompletion($section)['ready']) {
+                    $this->state('failed', 'All approved students in this section must complete every topic in this term before generating the final exam.');
+
+                    return;
+                }
             } elseif (! $user->canTakeQuizzes() || ! $term->sectionCompletion($user)['ready']) {
                 $this->state('failed', 'Your section must complete all published topics before the exam is available.');
 
@@ -94,13 +102,23 @@ class GenerateLearningContent implements ShouldQueue
             if ($result !== null && $topic->document !== null) {
                 ($publish ?? app(PublishDocumentCategories::class))->handle($topic->fresh());
             }
-            if ($result !== null && ($this->context['prepare_exam'] ?? false)) {
-                app(StartContentGeneration::class)->handle($user, 'exam', $topic->term_id, ['preview' => true]);
+            if ($result !== null && $topic->document === null && ($this->context['auto_publish'] ?? false)) {
+                DB::transaction(function () use ($topic): void {
+                    $current = Topic::whereKey($topic->id)->lockForUpdate()->firstOrFail();
+                    if ($current->status !== ContentStatus::Draft) {
+                        return;
+                    }
+                    $current->update(['status' => ContentStatus::Published]);
+                    $current->lesson?->update(['status' => ContentStatus::Published]);
+                    $hash = GenerateTopicEvaluation::sourceHash($current);
+                    $current->evaluations()->where('source_hash', $hash)->update(['status' => ContentStatus::Published]);
+                    $current->activities()->where('configuration->source_hash', $hash)->update(['status' => ContentStatus::Published]);
+                });
             }
         }
         if ($result === null) {
             if (($this->kind === 'exam' || ($this->context['document'] ?? false))
-                && ! in_array(config('queue.default'), ['sync', 'deferred'], true) && app(AiClient::class)->configured()
+                && ! in_array($this->connection ?? config('queue.default'), ['sync', 'deferred'], true) && app(AiClient::class)->configured()
                 && $this->job !== null && $this->attempts() < 4) {
                 $this->state('queued', 'The content provider could not finish. Retrying automatically…');
                 $this->release([30, 120, 300][$this->attempts() - 1]);
@@ -225,9 +243,14 @@ class GenerateLearningContent implements ShouldQueue
     {
         $previous = Cache::get('generation:'.$this->generationId, []);
         Cache::put('generation:'.$this->generationId, [
+            ...$previous,
             'user_id' => $this->userId, 'status' => $status, 'message' => $message,
-            'progress' => $progress ?? ($previous['progress'] ?? 0),
+            'progress' => max($progress ?? 0, $previous['progress'] ?? 0),
             'created_at' => $previous['created_at'] ?? now()->toIso8601String(),
+            'updated_at' => now()->toIso8601String(),
         ], now()->addHour());
+        if (in_array($status, ['queued', 'running'], true)) {
+            Cache::put('generation:active:'.$this->userId.':'.$this->kind.':'.$this->resourceId, $this->generationId, now()->addMinutes(15));
+        }
     }
 }

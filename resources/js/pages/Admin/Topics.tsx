@@ -3,11 +3,10 @@ import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardTitle } from '@/components/ui/Card';
-import { Input, Select } from '@/components/ui/FormField';
+import { Input, Select, Textarea } from '@/components/ui/FormField';
 import Pagination from '@/components/ui/Pagination';
 import SearchBar from '@/components/ui/SearchBar';
 import AdminLayout from '@/layouts/AdminLayout';
-import useDocumentUpload from '@/lib/useDocumentUpload';
 
 interface TopicRow {
     id: number;
@@ -30,21 +29,18 @@ export default function Topics({
     terms,
     filters,
     pagination,
-    document_formats,
-    document_max_bytes,
 }: {
     topics: TopicRow[];
-    document_formats: string[];
-    document_max_bytes: number;
     terms: TermOption[];
     filters: { term?: number | null; search?: string };
     pagination: { current_page: number; last_page: number; total: number };
 }) {
     const createForm = useForm({
         term_id: terms[0]?.id ?? 1,
-        document: null as File | null,
+        title: '',
+        short_description: '',
+        authoring_mode: 'ai' as 'ai' | 'manual',
     });
-    const upload = useDocumentUpload(document_max_bytes);
 
     const [search, setSearch] = useState(filters.search ?? '');
 
@@ -183,26 +179,25 @@ export default function Topics({
                 </div>
 
                 <Card className="h-fit">
-                    <CardTitle>Upload a lesson</CardTitle>
-                    <p className="mt-2 text-sm text-muted">Upload a module to create its lesson, assessment, and practice minigames automatically from the document. No AI generation is needed.</p>
-                    <form
-                        onSubmit={async (event) => {
-                            event.preventDefault();
-                            if (!createForm.data.document || createForm.processing || upload.busy) return;
-                            const id = await upload.upload(createForm.data.document);
-                            if (!id) return;
-                            createForm.transform((data) => ({ term_id: data.term_id, upload_id: id }));
-                            createForm.post('/admin/topics', { preserveScroll: true });
-                        }}
-                        className="mt-4 space-y-4"
-                        noValidate
-                    >
+                    <CardTitle>Create a math topic</CardTitle>
+                    <fieldset className="mt-4 grid grid-cols-2 gap-2">
+                        <legend className="mb-2 text-sm font-semibold text-ink">Choose how to create content</legend>
+                        {(['ai', 'manual'] as const).map((mode) => <label key={mode} className={`cursor-pointer rounded-xl border p-3 text-sm ${createForm.data.authoring_mode === mode ? 'border-primary bg-primary-light' : 'border-line'}`}>
+                            <input type="radio" name="authoring_mode" value={mode} checked={createForm.data.authoring_mode === mode} disabled={createForm.processing} onChange={() => createForm.setData('authoring_mode', mode)} className="mr-2 accent-primary" />
+                            {mode === 'ai' ? 'AI generation' : 'Manual input'}
+                        </label>)}
+                    </fieldset>
+                    <p className="mt-3 text-sm text-muted">{createForm.data.authoring_mode === 'manual' ? 'Write your own mathematics lesson, quiz questions, flashcards, and matching game. Save drafts and publish when ready.' : 'Enter a mathematics topic and describe what students should learn. AI creates related lessons, an assessment, and practice minigames.'}</p>
+                    <form onSubmit={(event) => {
+                        event.preventDefault();
+                        createForm.post('/admin/topics', { preserveScroll: true });
+                    }} className="mt-4 space-y-4" noValidate>
                         <Select
                             label="Term"
                             value={createForm.data.term_id}
                             onChange={(event) => createForm.setData('term_id', Number(event.target.value))}
                             error={createForm.errors.term_id}
-                            disabled={upload.busy || createForm.processing}
+                            disabled={createForm.processing}
                         >
                             {terms.map((term) => (
                                 <option key={term.id} value={term.id}>
@@ -210,20 +205,11 @@ export default function Topics({
                                 </option>
                             ))}
                         </Select>
-                        <Input
-                            label="Lesson document"
-                            type="file"
-                            accept={document_formats.map((format) => `.${format}`).join(',')}
-                            onChange={(event) => createForm.setData('document', event.target.files?.[0] ?? null)}
-                            error={upload.error ?? createForm.errors.document}
-                            disabled={upload.busy || createForm.processing}
-                        />
-                        <p className="text-xs leading-relaxed text-muted">{document_formats.map((format) => format.toUpperCase()).join(', ')} · Up to 5 GB. DOCS files must contain a DOCX Word document. {document_formats.includes('pdf') && 'Use a searchable PDF; scanned pages need text recognition first. '}All categories publish automatically once their lessons, assessments, and games are complete.</p>
-                        {upload.progress !== null && <p role="status" className="text-sm text-primary-dark">Uploading: {upload.progress}%</p>}
-                        {upload.busy && <Button type="button" variant="secondary" onClick={upload.cancel}>Cancel upload</Button>}
-                        <Button type="submit" loading={createForm.processing || upload.busy} disabled={!createForm.data.document || terms.length === 0} block>
-                            Upload and prepare lessons
-                        </Button>
+                        <Input label="Math topic" placeholder="e.g. Linear equations" value={createForm.data.title} onChange={(event) => createForm.setData('title', event.target.value)} error={createForm.errors.title} maxLength={120} disabled={createForm.processing} />
+                        <Textarea label="Description" placeholder="e.g. Teach solving one-variable equations with worked examples and word problems for Grade 7." value={createForm.data.short_description} onChange={(event) => createForm.setData('short_description', event.target.value)} error={createForm.errors.short_description} maxLength={500} disabled={createForm.processing} />
+                        <p className="text-xs leading-relaxed text-muted">{createForm.data.authoring_mode === 'manual' ? 'Mathematics only. Add 10–20 quiz questions, 10–20 flashcards, and 10–20 matching pairs before publishing.' : 'Mathematics only. Your topic publishes after its lessons, assessment, and games are complete. You can review progress and retry from the topic editor.'}</p>
+                        {createForm.errors.authoring_mode && <p role="alert" className="text-sm text-red-600">{createForm.errors.authoring_mode}</p>}
+                        <Button type="submit" loading={createForm.processing} disabled={!createForm.data.title.trim() || !createForm.data.short_description.trim() || terms.length === 0} block>{createForm.data.authoring_mode === 'manual' ? 'Create manual topic' : 'Generate topic content'}</Button>
                     </form>
                 </Card>
             </div>

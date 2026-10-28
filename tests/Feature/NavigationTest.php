@@ -21,7 +21,7 @@ class NavigationTest extends TestCase
     {
         $admin = [
             '/admin' => 'Admin/Dashboard', '/admin/terms' => 'Admin/Terms',
-            '/admin/topics' => 'Admin/Topics', '/admin/assessments' => 'Admin/Assessments',
+            '/admin/topics' => 'Admin/Topics',
             '/admin/students' => 'Admin/Students', '/profile' => 'Student/Profile',
         ];
 

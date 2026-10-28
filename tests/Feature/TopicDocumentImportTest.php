@@ -47,7 +47,7 @@ class TopicDocumentImportTest extends TestCase
         $this->assertSame(ContentStatus::Published, $topic->status);
         $this->assertStringContainsString($text, $topic->publishedLesson()->sections->pluck('body')->implode(''));
         $this->assertSame(2, $topic->publishedEvaluation()->questions()->count());
-        $this->assertCount(24, $topic->publishedActivity()->rounds());
+        $this->assertCount(10, $topic->publishedActivity()->rounds());
         $this->assertFalse($topic->document['auto_publish']);
         $student = $this->unlockTermsFor(User::factory()->create());
         $this->actingAs($student)->get('/learn/'.$topic->term->slug.'/'.$topic->slug)->assertOk();
@@ -236,7 +236,7 @@ class TopicDocumentImportTest extends TestCase
         Bus::assertDispatchedTimes(ImportTopicDocument::class, 1);
     }
 
-    public function test_fifty_document_questions_are_generated_in_distinct_batches_and_published_together(): void
+    public function test_document_assessment_is_capped_at_twenty_and_published_together(): void
     {
         Storage::fake('local');
         config()->set([
@@ -263,12 +263,12 @@ class TopicDocumentImportTest extends TestCase
             'term_id' => $term->id, 'document' => UploadedFile::fake()->createWithContent('Addition.txt', 'Add four to a number by counting four steps forward.'),
         ])->assertRedirect();
         $topic = Topic::sole();
-        $this->assertSame(50, $topic->evaluations()->sole()->questions()->count());
-        $this->assertSame(50, $topic->evaluations()->sole()->questions()->pluck('prompt')->unique()->count());
+        $this->assertSame(20, $topic->evaluations()->sole()->questions()->count());
+        $this->assertSame(20, $topic->evaluations()->sole()->questions()->pluck('prompt')->unique()->count());
         $this->patch('/admin/topics/'.$topic->id.'/status', ['status' => 'published'])->assertSessionHasNoErrors();
         $this->assertNotNull($topic->fresh()->publishedEvaluation());
         $this->assertNotNull($topic->fresh()->publishedActivity());
-        Http::assertSentCount(4);
+        Http::assertSentCount(2);
     }
 
     public function test_upload_creates_a_private_draft_and_returns_before_document_or_ai_processing(): void
@@ -363,7 +363,7 @@ class TopicDocumentImportTest extends TestCase
         $topic = Topic::sole();
         $this->assertSame('ready', $topic->document['status']);
         $this->assertSame(2, $topic->evaluations()->sole()->questions()->count());
-        $this->assertCount(24, $topic->activities()->sole()->rounds());
+        $this->assertCount(10, $topic->activities()->sole()->rounds());
         $this->assertSame(ContentStatus::Published, $topic->activities()->sole()->status);
         $this->assertSame(ContentStatus::Published, $topic->status);
         $this->assertSame(ContentStatus::Published, $topic->lesson->status);
@@ -423,7 +423,7 @@ class TopicDocumentImportTest extends TestCase
             'term_id' => $term->id, 'document' => UploadedFile::fake()->createWithContent('Lesson.txt', 'Some readable lesson content.'),
         ])->assertForbidden();
         $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics', ['term_id' => $term->id])
-            ->assertSessionHasErrors('document');
+            ->assertSessionHasErrors(['title', 'short_description']);
         $this->post('/admin/topics', ['term_id' => $term->id, 'document' => UploadedFile::fake()->create('Lesson.exe', 1, 'application/octet-stream')])
             ->assertSessionHasErrors('document');
         $this->assertDatabaseCount('topics', 0);

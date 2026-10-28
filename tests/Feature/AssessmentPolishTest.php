@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Actions\GenerateTermAssessment;
 use App\Actions\GenerateTopicEvaluation;
+use App\Enums\Role;
+use App\Models\Section;
+use App\Models\Term;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -38,6 +41,7 @@ class AssessmentPolishTest extends TestCase
         $this->get('/admin/topics/'.$topic->id.'/edit')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('questions.0.id', $first->id)->where('questions.1.id', $last->id)->where('evaluation.passing_score', 85));
         $student = $this->unlockTermsFor(User::factory()->create());
+        $this->prepareQuizFor($student, $topic);
         $this->actingAs($student)->get('/learn/'.$topic->term->slug.'/'.$topic->slug.'/evaluation')
             ->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('questions', 2)->where('questions.0.id', $first->id)->where('questions.1.id', $last->id)
@@ -56,12 +60,12 @@ class AssessmentPolishTest extends TestCase
         $first = $this->makeNumericQuestion($topic, '3');
         $second = $this->makeNumericQuestion($topic, '5');
         $exam = $this->makeAssessment($term, [$second, $first], ['source_hash' => GenerateTermAssessment::sourceHash($term)]);
-        $this->actingAs(User::factory()->contentAdmin()->create())->put('/admin/assessments/'.$exam->id, ['passing_score' => 50])
+        $this->put($this->teacherExamUrl($term), ['passing_score' => 50])
             ->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->get('/admin/assessments')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('terms.0.assessments.0.passing_score', 50)
-            ->where('terms.0.assessments.0.questions.0.id', $second->id)->where('terms.0.assessments.0.questions.1.id', $first->id));
+        $this->get('/teacher')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('final_exams.0.exam.passing_score', 50)->where('final_exams.0.exam.questions_count', 2));
+        $this->assertSame([$second->id, $first->id], $exam->questions()->pluck('questions.id')->all());
         $student = $this->unlockTermsFor(User::factory()->create());
         $this->completeTermFor($student, $term);
         $this->actingAs($student)->get('/assessments/'.$exam->id)->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -85,7 +89,7 @@ class AssessmentPolishTest extends TestCase
 
         $this->put('/admin/topics/'.$topic->id.'/evaluation', ['title' => $quiz->title, 'status' => 'published', 'passing_score' => $score])
             ->assertSessionHasErrors('passing_score');
-        $this->put('/admin/assessments/'.$exam->id, ['passing_score' => $score])->assertSessionHasErrors('passing_score');
+        $this->put($this->teacherExamUrl($topic->term), ['passing_score' => $score])->assertSessionHasErrors('passing_score');
 
         $this->assertSame(80, $quiz->fresh()->passing_score);
         $this->assertSame(80, $exam->fresh()->passing_score);
@@ -99,7 +103,8 @@ class AssessmentPolishTest extends TestCase
         $this->actingAs(User::factory()->create());
 
         $this->put('/admin/topics/'.$topic->id.'/evaluation', ['title' => $quiz->title, 'status' => 'published', 'passing_score' => 0])->assertForbidden();
-        $this->put('/admin/assessments/'.$exam->id, ['passing_score' => 0])->assertForbidden();
+        $url = $this->teacherExamUrl($topic->term);
+        $this->actingAs(User::where('role', Role::Student)->first())->put($url, ['passing_score' => 0])->assertForbidden();
 
         $this->assertSame(80, $quiz->fresh()->passing_score);
         $this->assertSame(80, $exam->fresh()->passing_score);
@@ -120,5 +125,16 @@ class AssessmentPolishTest extends TestCase
         $this->assertSame(88, $exam->fresh()->passing_score);
         $this->assertGreaterThan(0, $quiz->questions()->count());
         $this->assertGreaterThan(0, $exam->questions()->count());
+    }
+
+    private function teacherExamUrl(Term $term): string
+    {
+        $teacher = User::factory()->create(['role' => Role::Teacher]);
+        $section = Section::firstOrCreate(['name' => 'Exam settings'], ['grade_level' => 'Grade 10']);
+        $teacher->sections()->attach($section);
+        $section->unlockedTerms()->syncWithoutDetaching([$term->id]);
+        $this->actingAs($teacher);
+
+        return "/teacher/sections/{$section->id}/terms/{$term->id}/final-exam";
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\GenerateTopicActivity;
 use App\Actions\GenerateTopicEvaluation;
 use App\Actions\GenerateTopicModule;
 use App\Enums\ContentStatus;
@@ -35,23 +36,193 @@ class TopicModulePipelineTest extends TestCase
         Http::preventStrayRequests();
     }
 
-    public function test_upload_runs_all_three_stages_and_publishes_a_complete_module(): void
+    public function test_module_stages_fail_over_when_the_primary_model_times_out(): void
+    {
+        config(['xplora.ai.nvidia.api_key' => 'nvidia-test-key', 'xplora.ai.max_attempts' => 2]);
+        $payloads = $this->payloads();
+        Http::fake(['integrate.api.nvidia.com/*' => function ($request) use ($payloads) {
+            $system = $request['messages'][0]['content'];
+            $stage = str_contains($system, 'curriculum specialist') ? 0 : (str_contains($system, 'e-learning') ? 1 : 2);
+            if ($stage < 2 && $request['model'] === config('xplora.ai.nvidia.module_model')) {
+                return Http::failedConnection('cURL error 28: timed out');
+            }
+
+            return Http::response($this->response($payloads[$stage]));
+        }]);
+        $topic = $this->makeTopic($this->makeTerm());
+
+        $evaluation = app(GenerateTopicModule::class)->handle($topic, fn () => null);
+
+        $this->assertNotNull($evaluation);
+        $this->assertSame(5, $evaluation->questions()->count());
+        $this->assertNotEmpty($topic->fresh()->lesson->sections);
+        Http::assertSentCount(5);
+    }
+
+    public function test_assessment_is_capped_at_twenty_and_uses_two_parallel_batches(): void
+    {
+        config(['xplora.ai.nvidia.api_key' => 'nvidia-test-key', 'xplora.ai.nvidia.fallback_models' => [],
+            'xplora.evaluation.questions_per_topic' => 50, 'xplora.ai.quiz_batch_size' => 15, 'xplora.ai.quiz_concurrency' => 3]);
+        $payloads = $this->payloads();
+        Http::fake(['integrate.api.nvidia.com/*' => function ($request) use ($payloads) {
+            $system = $request['messages'][0]['content'];
+            if (str_contains($system, 'curriculum specialist')) {
+                return Http::response($this->response($payloads[0]));
+            }
+            if (str_contains($system, 'e-learning')) {
+                return Http::response($this->response($payloads[1]));
+            }
+            preg_match('/exactly (\d+)/', $system, $match);
+            $size = (int) $match[1];
+            $context = json_decode($request['messages'][1]['content'], true);
+            $questions = [];
+            for ($index = 0; $index < $size; $index++) {
+                $number = $context['batch'] * 20 + $index;
+                $questions[] = ['question_id' => $index + 1, 'cognitive_level' => ['Remembering', 'Understanding', 'Application'][$index % 3],
+                    'question' => 'Solve x + '.$number.' = '.($number + 5).'.', 'options' => ['3', '4', '5', '6'],
+                    'correct_option_index' => 2, 'explanation' => 'Subtract '.$number.' from both sides to obtain x = 5.'];
+            }
+
+            return Http::response($this->response(['quiz_title' => 'Algebra', 'total_questions' => $size, 'questions' => $questions]));
+        }]);
+        $topic = $this->makeTopic($this->makeTerm());
+        $evaluation = app(GenerateTopicModule::class)->handle($topic, fn () => null);
+
+        $this->assertNotNull($evaluation);
+        $this->assertSame(20, $evaluation->questions()->count());
+        $this->assertSame(20, $evaluation->questions()->pluck('prompt')->unique()->count());
+        Http::assertSent(fn ($request): bool => str_contains($request['messages'][0]['content'], 'curriculum specialist')
+            && $request['model'] === config('xplora.ai.nvidia.module_model'));
+        Http::assertSent(fn ($request): bool => str_contains($request['messages'][0]['content'], 'e-learning')
+            && $request['model'] === config('xplora.ai.nvidia.module_model'));
+        Http::assertSentCount(4);
+    }
+
+    public function test_incomplete_or_oversized_minigames_cannot_save_a_partial_module(): void
+    {
+        foreach ([9, 21] as $count) {
+            $payloads = $this->payloads();
+            $cards = $payloads[1]['mini_games']['flashcards'];
+            $payloads[1]['mini_games']['flashcards'] = array_slice(array_merge($cards, $cards, $cards), 0, $count);
+            Http::fake(['ai.example.test/*' => Http::sequence()
+                ->push($this->response($payloads[0]))->push($this->response($payloads[1]))]);
+
+            $this->assertNull(app(GenerateTopicModule::class)->handle($this->makeTopic($this->makeTerm()), fn () => null));
+            $this->assertDatabaseCount('lessons', 0);
+            $this->assertDatabaseCount('activities', 0);
+            $this->assertDatabaseCount('questions', 0);
+        }
+    }
+
+    public function test_numeric_choices_bloom_aliases_and_repeated_display_ids_are_normalized_without_retry(): void
+    {
+        $payloads = $this->payloads();
+        foreach ($payloads[2]['questions'] as $index => &$question) {
+            $question['question_id'] = 1;
+            $question['cognitive_level'] = ['Recall', 'Comprehension', 'Applying'][$index % 3];
+            $question['question'] = 'Calculate '.($index + 1).' + 4.';
+            $question['options'] = ['A' => $index + 3, 'B' => $index + 4, 'C' => $index + 5, 'D' => $index + 6];
+            $question['correct_option_index'] = '2';
+            $question['explanation'] = 'Adding 4 gives '.($index + 5).'.';
+        }
+        unset($question);
+        unset($payloads[2]['quiz_title']);
+        $this->fakePipeline($payloads);
+
+        $evaluation = app(GenerateTopicModule::class)->handle($this->makeTopic($this->makeTerm()), fn () => null);
+
+        $this->assertNotNull($evaluation);
+        $this->assertSame(5, $evaluation->questions()->count());
+        $question = $evaluation->questions()->orderBy('id')->first();
+        $this->assertEqualsCanonicalizing(['3', '4', '5', '6'], $question->choices()->pluck('label')->all());
+        $this->assertSame('5', $question->choices()->where('is_correct', true)->value('label'));
+        Http::assertSentCount(3);
+    }
+
+    public function test_addition_topic_finishes_when_the_assessment_provider_times_out(): void
+    {
+        config(['xplora.evaluation.questions_per_topic' => 20]);
+        $payloads = $this->payloads();
+        $payloads[0]['main_topic'] = 'Addition';
+        foreach ($payloads[0]['key_concepts'] as &$concept) {
+            $concept['concept_name'] = 'Addition of Integers';
+            $concept['definition'] = 'Combine integers by adding their signed values.';
+            $concept['example'] = '-5 + 3 = -2';
+        }
+        unset($concept);
+        $payloads[1]['lessons'][0]['title'] = 'Adding Integers';
+        $payloads[1]['lessons'][0]['content_markdown'] = 'Add integers by combining their signed values. When signs differ, subtract magnitudes and keep the sign of the larger magnitude. For example, -5 + 3 = -2. Check by subtracting 3 from -2 to obtain -5.';
+        Http::fake(['ai.example.test/*' => Http::sequence()
+            ->push($this->response($payloads[0]))->push($this->response($payloads[1]))->pushFailedConnection()]);
+        $topic = $this->makeTopic($this->makeTerm(), ['title' => 'Addition']);
+
+        $evaluation = app(GenerateTopicModule::class)->handle($topic, fn () => null);
+
+        $this->assertNotNull($evaluation);
+        $this->assertSame(20, $evaluation->questions()->count());
+        $this->assertSame(20, $evaluation->questions()->pluck('prompt')->unique()->count());
+        $this->assertSame(20, $topic->activities()->first()->configuration['verified_math_questions']);
+        Http::assertSentCount(3);
+    }
+
+    public function test_game_item_count_is_bounded_between_ten_and_twenty(): void
+    {
+        config(['xplora.ai.rounds' => 1]);
+        $this->assertSame(10, GenerateTopicActivity::roundLimit());
+        config(['xplora.ai.rounds' => 100]);
+        $this->assertSame(20, GenerateTopicActivity::roundLimit());
+    }
+
+    public function test_repeated_question_does_not_discard_fresh_questions_from_the_same_batch(): void
+    {
+        config(['xplora.ai.nvidia.api_key' => 'nvidia-test-key', 'xplora.evaluation.questions_per_topic' => 10,
+            'xplora.ai.quiz_batch_size' => 5, 'xplora.ai.quiz_concurrency' => 2]);
+        $payloads = $this->payloads();
+        Http::fake(['integrate.api.nvidia.com/*' => function ($request) use ($payloads) {
+            $system = $request['messages'][0]['content'];
+            if (str_contains($system, 'curriculum specialist')) {
+                return Http::response($this->response($payloads[0]));
+            }
+            if (str_contains($system, 'e-learning')) {
+                return Http::response($this->response($payloads[1]));
+            }
+            preg_match('/exactly (\d+)/', $system, $match);
+            $size = (int) $match[1];
+            $context = json_decode($request['messages'][1]['content'], true);
+            $quiz = $payloads[2];
+            $quiz['total_questions'] = $size;
+            $quiz['questions'] = array_slice($quiz['questions'], 0, $size);
+            foreach ($quiz['questions'] as $index => &$question) {
+                $batch = $context['batch'] === 2 && $index === 0 ? 1 : $context['batch'];
+                $question['question'] = 'Practice '.$batch.'-'.$index.': '.$question['question'];
+            }
+
+            return Http::response($this->response($quiz));
+        }]);
+        $evaluation = app(GenerateTopicModule::class)->handle($this->makeTopic($this->makeTerm()), fn () => null);
+
+        $this->assertNotNull($evaluation);
+        $this->assertSame(10, $evaluation->questions()->count());
+        $this->assertSame(10, $evaluation->questions()->pluck('prompt')->unique()->count());
+        Http::assertSentCount(5);
+    }
+
+    public function test_prompt_runs_all_three_stages_and_publishes_a_complete_module(): void
     {
         Storage::fake('local');
         $this->fakePipeline();
         $admin = User::factory()->contentAdmin()->create();
 
         $this->actingAs($admin)->post('/admin/topics', ['term_id' => $this->makeTerm()->id,
-            'document' => UploadedFile::fake()->createWithContent('Geometry.txt', 'A square has four equal sides. A triangle has three sides. A circle is round. A rectangle has four right angles.')])
+            'title' => 'Geometry', 'short_description' => 'Teach plane shapes and their properties.'])
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $topic = Topic::sole();
         $this->assertSame(ContentStatus::Published, $topic->status);
-        $this->assertSame('v1', $topic->document['pipeline_version']);
-        $this->assertFalse($topic->document['auto_publish']);
+        $this->assertNull($topic->document);
         $this->assertSame(5, $topic->publishedEvaluation()->questions()->count());
-        $this->assertCount(4, $topic->publishedActivity()->rounds());
-        $this->assertCount(4, $topic->publishedActivity()->configuration['mini_games']['flashcards']);
+        $this->assertCount(10, $topic->publishedActivity()->rounds());
+        $this->assertCount(10, $topic->publishedActivity()->configuration['mini_games']['flashcards']);
         $this->assertSame(GenerateTopicEvaluation::sourceHash($topic), $topic->publishedEvaluation()->source_hash);
         Http::assertSentCount(3);
         Http::assertSent(fn ($request): bool => str_contains($request['messages'][0]['content'], 'psychometrician')
@@ -59,10 +230,10 @@ class TopicModulePipelineTest extends TestCase
 
         $student = $this->unlockTermsFor(User::factory()->create());
         $this->actingAs($student)->get('/learn/'.$topic->term->slug.'/'.$topic->slug)->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->has('activity.flashcards', 4)->missing('activity.rounds.0.answer'));
+            ->assertInertia(fn (Assert $page) => $page->has('activity.flashcards', 10)->missing('activity.rounds.0.answer'));
         $answers = array_column($topic->publishedActivity()->rounds(), 'answer');
         $this->postJson('/learn/'.$topic->term->slug.'/'.$topic->slug.'/activity', ['answers' => $answers])
-            ->assertOk()->assertJsonPath('result.score', 4)->assertJsonPath('result.completed', true);
+            ->assertOk()->assertJsonPath('result.score', 10)->assertJsonPath('result.completed', true);
     }
 
     public function test_provider_failure_uses_uploaded_source_to_finish_lesson_quiz_and_game(): void
@@ -126,7 +297,7 @@ class TopicModulePipelineTest extends TestCase
             'duplicate_options' => $quiz['questions'][0]['options'][1] = $quiz['questions'][0]['options'][0],
             'dummy_option' => $quiz['questions'][0]['options'][1] = 'All of the above',
             'wrong_index' => $quiz['questions'][0]['correct_option_index'] = 4,
-            'string_index' => $quiz['questions'][0]['correct_option_index'] = '0',
+            'string_index' => $quiz['questions'][0]['correct_option_index'] = 'first',
             'missing_question' => array_pop($quiz['questions']),
             'duplicate_prompt' => $quiz['questions'][1]['question'] = $quiz['questions'][0]['question'],
             'missing_levels' => $quiz['questions'] = array_map(fn (array $item): array => [...$item, 'cognitive_level' => 'Remembering'], $quiz['questions']),
@@ -198,10 +369,11 @@ class TopicModulePipelineTest extends TestCase
     {
         Storage::fake('local');
         Http::fake();
-        $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics', ['term_id' => $this->makeTerm()->id,
+        $topic = $this->makeTopic($this->makeTerm(), ['status' => 'draft']);
+        $this->actingAs(User::factory()->contentAdmin()->create())->post('/admin/topics/'.$topic->id.'/document', [
             'document' => UploadedFile::fake()->createWithContent('Broken.txt', str_repeat('(cid:123) (cid:456) (cid:789) ', 40))])->assertRedirect();
 
-        $topic = Topic::sole();
+        $topic->refresh();
         $this->assertSame('failed', $topic->document['status']);
         $this->assertSame(ContentStatus::Draft, $topic->status);
         $this->assertDatabaseCount('lessons', 0);
@@ -255,7 +427,7 @@ class TopicModulePipelineTest extends TestCase
         $this->assertDatabaseCount('questions', 0);
     }
 
-    public function test_provider_fallback_uses_its_own_key_and_accepts_fenced_json(): void
+    public function test_nvidia_is_preferred_and_uses_its_own_key_and_accepts_fenced_json(): void
     {
         config()->set('xplora.ai.nvidia.api_key', 'nvidia-test-key');
         Http::fake(['ai.example.test/*' => Http::response([], 429), 'integrate.api.nvidia.com/*' => Http::response([
@@ -266,7 +438,8 @@ class TopicModulePipelineTest extends TestCase
 
         Http::assertSent(fn ($request): bool => $request->url() === 'https://integrate.api.nvidia.com/v1/chat/completions'
             && $request->hasHeader('Authorization', 'Bearer nvidia-test-key'));
-        Http::assertSentCount(2);
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'ai.example.test'));
     }
 
     /** @param list<array<string, mixed>>|null $payloads */
@@ -290,12 +463,16 @@ class TopicModulePipelineTest extends TestCase
     {
         $terms = ['Square', 'Triangle', 'Circle', 'Rectangle'];
         $definitions = ['Four equal sides and right angles', 'Three sides', 'Round boundary with constant radius', 'Four right angles and opposite sides equal'];
-        $concepts = ['main_topic' => 'Geometry', 'summary' => 'Identify plane shapes by their properties.', 'key_concepts' => [], 'common_misconceptions' => ['A rectangle need not have four equal sides.']];
+        $concepts = ['is_math' => true, 'main_topic' => 'Geometry', 'summary' => 'Identify plane shapes by their properties.', 'key_concepts' => [], 'common_misconceptions' => ['A rectangle need not have four equal sides.']];
         $games = ['flashcards' => [], 'matching_game' => []];
         foreach ($terms as $index => $term) {
             $concepts['key_concepts'][] = ['concept_name' => $term, 'definition' => $definitions[$index], 'example' => 'Identify a '.$term, 'importance' => 'Classify shapes accurately'];
             $games['flashcards'][] = ['card_id' => $index + 1, 'term' => $term, 'definition' => $definitions[$index], 'hint' => 'Think about the sides and angles'];
             $games['matching_game'][] = ['pair_id' => $index + 1, 'item' => $term, 'match' => $definitions[$index]];
+        }
+        for ($index = count($games['flashcards']); $index < 10; $index++) {
+            $games['flashcards'][] = ['card_id' => $index + 1, 'term' => 'Shape practice '.$index, 'definition' => 'Compare the sides of a square.', 'hint' => 'Count the sides'];
+            $games['matching_game'][] = ['pair_id' => $index + 1, 'item' => 'Match shape '.$index, 'match' => 'Square example '.$index];
         }
         $module = ['lessons' => [['lesson_id' => 1, 'title' => 'Recognizing shapes', 'description' => 'Compare shape properties.',
             'content_markdown' => 'A square has four equal sides and four right angles. A triangle has three sides. A circle is round. A rectangle has four right angles and equal opposite sides.',

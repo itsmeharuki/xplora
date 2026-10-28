@@ -170,6 +170,7 @@ class AdminScopeTest extends TestCase
     {
         $quiz = $this->buildQuiz();
         $student = $this->makeStudent();
+        $this->prepareQuizFor($student, $quiz['topic']);
 
         $this->actingAs($this->unlockTermsFor($student));
         $this->post("/learn/{$quiz['term']->slug}/{$quiz['topic']->slug}/evaluation", [
